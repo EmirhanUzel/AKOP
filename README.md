@@ -11,7 +11,8 @@ yapay zekâ destekli bir platformdur.
 **Bölüm:** Bilgisayar Mühendisliği  
 **Proje Türü:** Bitirme Projesi  
 **Geliştiriciler:** Emirhan Üzel, Enes Bayar  
-**Akademik Yıl:** 2026–2027
+**Akademik Yıl:** 2026–2027  
+**Haftalık videolar ve belgeler:** [Google Drive](https://drive.google.com/drive/folders/165FMghR97C5SN16hpkzhWYmjVPaZACEY)
 
 ---
 
