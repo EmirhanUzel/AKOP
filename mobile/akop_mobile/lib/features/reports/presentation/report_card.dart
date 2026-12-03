@@ -55,6 +55,7 @@ class ReportCard extends ConsumerWidget {
                     Expanded(child: Text(report.locationText, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13))),
                   ],
                 ),
+                if (report.reportCount > 1) ...[const SizedBox(height: 4), ReporterCount(report.reportCount)],
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -94,6 +95,24 @@ class _Thumb extends ConsumerWidget {
             ? placeholder
             : Image.memory(bytes, fit: BoxFit.cover, cacheWidth: 192, errorBuilder: (_, _, _) => placeholder),
       ),
+    );
+  }
+}
+
+/// "+N kişi daha bildirdi": aynı sorunu kullanıcıyla birlikte bildirenler. [count] kullanıcı dahil toplamdır.
+class ReporterCount extends StatelessWidget {
+  const ReporterCount(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Icon(Icons.people_outline, size: 16, color: AppColors.navy),
+        const SizedBox(width: 4),
+        Text('+${count - 1} kişi daha bildirdi', style: const TextStyle(color: AppColors.navy, fontSize: 13, fontWeight: FontWeight.w600)),
+      ],
     );
   }
 }

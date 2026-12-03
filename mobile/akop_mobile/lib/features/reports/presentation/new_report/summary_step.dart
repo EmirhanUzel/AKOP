@@ -8,6 +8,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../application/draft_controller.dart';
 import '../../application/report_providers.dart';
 import '../../data/report_repository.dart';
+import '../../domain/report.dart';
 import '../../domain/report_category.dart';
 import '../report_map.dart';
 import 'step_scaffold.dart';
@@ -34,8 +35,9 @@ class _SummaryStepState extends ConsumerState<SummaryStep> {
   Future<void> _send() async {
     setState(() => _sending = true);
     final messenger = ScaffoldMessenger.of(context);
+    DuplicateOf? duplicate;
     try {
-      await ref.read(reportRepositoryProvider).create(ref.read(draftProvider).toNewReport());
+      duplicate = await ref.read(reportRepositoryProvider).create(ref.read(draftProvider).toNewReport());
     } on Exception catch (e) {
       if (mounted) setState(() => _sending = false);
       final text = e is ReportRejected ? e.message : 'İhbar gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.';
@@ -45,8 +47,12 @@ class _SummaryStepState extends ConsumerState<SummaryStep> {
     if (!mounted) return;
     ref.read(draftProvider.notifier).reset();
     ref.invalidate(myReportsProvider);
+    if (duplicate != null) {
+      await showDialog<void>(context: context, builder: (_) => DuplicateDialog(duplicate!));
+      if (!mounted) return;
+    }
     context.go('/');
-    messenger.showSnackBar(const SnackBar(content: Text('İhbarınız gönderildi.')));
+    if (duplicate == null) messenger.showSnackBar(const SnackBar(content: Text('İhbarınız gönderildi.')));
   }
 
   @override
@@ -138,6 +144,34 @@ class _SummaryStepState extends ConsumerState<SummaryStep> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Yeni ihbar mevcut bir ihbara bağlandığında gösterilir.
+class DuplicateDialog extends StatelessWidget {
+  const DuplicateDialog(this.report, {super.key});
+
+  final DuplicateOf report;
+
+  @override
+  Widget build(BuildContext context) {
+    final others = (report.reportCount ?? 1) - 1;
+    return AlertDialog(
+      icon: const Icon(Icons.link, color: AppColors.navy),
+      title: const Text('Bu sorun zaten bildirilmiş'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('İhbarınız aynı sorunu bildiren mevcut kayda bağlandı. Gelişmeleri İhbarlarım sayfasından takip edebilirsiniz.'),
+          const SizedBox(height: 12),
+          if (report.title.isNotEmpty) Text(report.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (report.locationText.isNotEmpty) Text(report.locationText, style: const TextStyle(color: AppColors.textSecondary)),
+          if (others > 0) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Sizinle birlikte $others kişi daha bildirdi.', style: const TextStyle(fontSize: 13))),
+        ],
+      ),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Tamam'))],
     );
   }
 }
