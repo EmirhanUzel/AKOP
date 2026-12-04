@@ -37,6 +37,7 @@ class ReportDetailScreen extends ConsumerWidget {
               Text(relativeTime(report.createdAt, DateTime.now()), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
             ],
           ),
+          if (report.reportCount > 1) ...[const SizedBox(height: 8), ReporterCount(report.reportCount)],
           if (category != null) ...[
             const SizedBox(height: 12),
             Chip(

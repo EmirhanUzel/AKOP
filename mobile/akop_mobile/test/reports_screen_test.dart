@@ -23,7 +23,7 @@ class _FailingRepository extends FakeReportRepository {
   }
 
   @override
-  Future<void> create(NewReport report) async {}
+  Future<DuplicateOf?> create(NewReport report) async => null;
 
   @override
   Future<Uint8List> image(String path) async => Uint8List(0);

@@ -42,7 +42,7 @@ class ApiReportRepository implements ReportRepository {
   }
 
   @override
-  Future<void> create(NewReport r) async {
+  Future<DuplicateOf?> create(NewReport r) async {
     final form = FormData.fromMap({
       if (r.title != null) 'title': r.title,
       'description': r.description,
@@ -56,7 +56,9 @@ class ApiReportRepository implements ReportRepository {
     });
     final res = await _call(() => _dio.post<dynamic>('$_baseUrl/api/Reports', data: form));
     if (res.statusCode == 400) throw ReportRejected(_message(res.data));
-    _ok(res);
+    final data = _ok(res);
+    final dup = data is Map<String, dynamic> ? data['duplicateOf'] : null;
+    return dup is Map<String, dynamic> ? DuplicateOf.fromJson(dup) : null;
   }
 
   /// Fotoğraf `Authorization` ister: istek paylaşılan Dio'dan geçtiği için token oradan eklenir.
@@ -126,6 +128,7 @@ class ApiReportRepository implements ReportRepository {
         for (final e in (j['answers'] as Map? ?? const {}).entries)
           if (e.key is String && e.value is String) e.key as String: e.value as String,
       },
+      reportCount: j['reportCount'] is num ? (j['reportCount'] as num).toInt() : 1,
     );
   }
 

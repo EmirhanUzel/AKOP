@@ -17,7 +17,8 @@ abstract interface class ReportRepository {
   Future<List<Report>> myReports();
 
   /// İhbarı fotoğraflarıyla tek istekte oluşturur: ya hep birlikte oluşur ya hiç.
-  Future<void> create(NewReport report);
+  /// Sunucu aynı sorunun zaten bildirildiğini bulursa yeni ihbar o kayda bağlanır ve o kayıt döner.
+  Future<DuplicateOf?> create(NewReport report);
 
   /// [Report.imageUrls] içindeki bir fotoğrafın baytları.
   Future<Uint8List> image(String path);
@@ -55,7 +56,7 @@ class FakeReportRepository implements ReportRepository {
   }
 
   @override
-  Future<void> create(NewReport report) => Future<void>.delayed(delay);
+  Future<DuplicateOf?> create(NewReport report) => Future<DuplicateOf?>.delayed(delay);
 
   @override
   Future<Uint8List> image(String path) async => Uint8List(0);

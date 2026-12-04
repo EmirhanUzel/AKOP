@@ -80,6 +80,18 @@ void main() {
     expect(list.first.imageUrls, isEmpty); // imageUrls gelmezse boş liste
   });
 
+  test('liste: reportCount gelirse alınır, gelmezse 1', () async {
+    final (repo, _) = _repo({
+      'GET http://report/api/Reports/mine': (200, [
+        {'id': 'a', 'title': 'T', 'description': 'x', 'latitude': 39.9, 'longitude': 32.8, 'status': 'Pending', 'createdAt': '2026-11-01T10:00:00Z', 'reportCount': 5},
+        {'id': 'b', 'title': 'T', 'description': 'x', 'latitude': 39.9, 'longitude': 32.8, 'status': 'Pending', 'createdAt': '2026-11-02T10:00:00Z'},
+      ]),
+    });
+    final list = await repo.myReports();
+    expect(list.last.reportCount, 5);
+    expect(list.first.reportCount, 1);
+  });
+
   test('fotoğraf: göreli adresi ReportService adresiyle birleştirip bayt olarak ister', () async {
     final (repo, adapter) = _repo({'GET http://report/api/Reports/a/images/1': (200, 'resim')});
     final bytes = await repo.image('/api/Reports/a/images/1');
@@ -99,6 +111,29 @@ void main() {
     final form = adapter.calls.single.data as FormData;
     expect(Map.fromEntries(form.fields), {'description': 'd', 'categoryCode': 'PARK', 'latitude': '39.92', 'longitude': '32.85'});
     expect(form.files.map((f) => f.key), ['files', 'files']);
+  });
+
+  test('oluşturma: yanıtta duplicateOf varsa mevcut ihbar döner, yoksa null', () async {
+    final (repo, _) = _repo({'POST http://report/api/Reports': _created});
+    expect(await repo.create(const NewReport(photos: ['a'], lat: 1, lng: 2, description: 'd')), isNull);
+
+    final (dupRepo, _) = _repo({
+      'POST http://report/api/Reports': (201, {
+        'id': 'new',
+        'duplicateOf': {'id': 'old', 'title': 'Çukur', 'locationText': 'Çankaya', 'createdAt': '2026-12-01T10:00:00Z', 'reportCount': 3},
+      }),
+    });
+    final dup = await dupRepo.create(const NewReport(photos: ['a'], lat: 1, lng: 2, description: 'd'));
+    expect(dup?.id, 'old');
+    expect(dup?.reportCount, 3);
+
+    // Eksik/yanlış tipli alanlar hata fırlatmaz: ihbar zaten kaydedildi
+    final (partial, _) = _repo({
+      'POST http://report/api/Reports': (201, {'id': 'new', 'duplicateOf': {'id': 7, 'title': null, 'reportCount': '3'}}),
+    });
+    final p = await partial.create(const NewReport(photos: ['a'], lat: 1, lng: 2, description: 'd'));
+    expect(p?.id, '7');
+    expect(p?.reportCount, isNull);
   });
 
   test('oluşturma: alt kategori gönderilir', () async {

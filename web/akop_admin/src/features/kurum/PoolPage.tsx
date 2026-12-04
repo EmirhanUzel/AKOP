@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { fetchPool, POOL_IS_SAMPLE, relativeTime, STATUS_LABEL, type PoolReport, type PoolStatus } from './pool'
+import { fetchPool, POOL_IS_SAMPLE, relativeTime, similarityPercent, STATUS_LABEL, type PoolReport, type PoolStatus } from './pool'
 import './PoolPage.css'
 
 /** Kurumun ihbar havuzu: tüm ihbarlar, kuruma ait olabilecekler için bildirim ve ayrıntı paneli. */
@@ -114,6 +114,7 @@ export default function PoolPage() {
                   {r.categoryName} · {r.district ? `${r.district}, ` : ''}{r.city} · {relativeTime(r.createdAt)}
                 </span>
                 {r.relevant && <span className="pool-relevant">Kurumunuzla ilgili olabilir</span>}
+                {r.duplicateCount > 0 && <span className="pool-dup-badge">+{r.duplicateCount} benzer ihbar</span>}
               </button>
             </li>
           ))}
@@ -151,6 +152,24 @@ function ReportDetail({ report: r, onClose }: { report: PoolReport; onClose: () 
 
       {r.relevant && r.relevanceReason && (
         <p className="pool-reason">Neden size gösteriliyor: {r.relevanceReason}</p>
+      )}
+
+      {r.similarReports.length > 0 && (
+        <div className="pool-similar">
+          <h3>Benzer ihbarlar ({r.similarReports.length})</h3>
+          <p className="org-note">Yakın konumda, aynı soruna ait olabilecek ihbarlar.</p>
+          <ul>
+            {r.similarReports.map((s) => (
+              <li key={s.id}>
+                <span className="pool-similar-title">{s.title}</span>
+                <span className="pool-similar-meta">
+                  {Math.round(s.distanceMeters)} m uzakta · {relativeTime(s.createdAt)} · {STATUS_LABEL[s.status]}
+                </span>
+                <span className="pool-similar-score" title="Görsel ve konum benzerliği">{similarityPercent(s.similarity)} benzer</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <dl className="kurum-info">

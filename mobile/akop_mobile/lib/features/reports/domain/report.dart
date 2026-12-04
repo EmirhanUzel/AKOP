@@ -8,6 +8,27 @@ enum ReportStatus {
   final String label;
 }
 
+/// Yeni ihbarın bağlandığı mevcut ihbar (mükerrer tespiti).
+// shortcut: alan adları tahmin; ReportService'in mükerrer yanıtı netleşince yalnızca fromJson değişir.
+class DuplicateOf {
+  const DuplicateOf({required this.id, this.title = '', this.locationText = '', this.reportCount});
+
+  // İhbar sunucuda zaten kaydedildi: eksik/hatalı alan gönderimi hataya çevirmemeli, yoksa kullanıcı tekrar gönderir.
+  factory DuplicateOf.fromJson(Map<String, dynamic> j) => DuplicateOf(
+        id: '${j['id']}',
+        title: j['title'] is String ? j['title'] as String : '',
+        locationText: j['locationText'] is String ? j['locationText'] as String : '',
+        reportCount: j['reportCount'] is num ? (j['reportCount'] as num).toInt() : null,
+      );
+
+  final String id;
+  final String title;
+  final String locationText;
+
+  /// Bu ihbarı bildiren kişi sayısı (yeni ihbar dahil); gelmezse gösterilmez.
+  final int? reportCount;
+}
+
 /// Vatandaşın oluşturduğu bir ihbar (liste ve kart için).
 class Report {
   const Report({
@@ -21,6 +42,7 @@ class Report {
     this.description = '',
     this.imageUrls = const [],
     this.answers = const {},
+    this.reportCount = 1,
   });
 
   final String id;
@@ -37,4 +59,7 @@ class Report {
 
   /// Dinamik form cevapları: soru kodu → seçenek kodu.
   final Map<String, String> answers;
+
+  /// Bu sorunu bildiren toplam kişi (kullanıcı dahil); benzer ihbarlar tek kayıtta toplanır.
+  final int reportCount;
 }

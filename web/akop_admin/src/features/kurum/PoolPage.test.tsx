@@ -28,6 +28,18 @@ describe('ihbar havuzu', () => {
     expect(screen.queryByRole('region', { name: 'Okul önünde derin çukur' })).toBeNull()
   })
 
+  it('benzer ihbar rozeti gösterir, ayrıntıda benzer ihbarları listeler', async () => {
+    render(<PoolPage />)
+    expect((await screen.findByRole('button', { name: /Okul önünde derin çukur/ })).textContent).toContain('+2 benzer ihbar')
+    expect(screen.getByRole('button', { name: /Sokak lambası/ }).textContent).not.toContain('benzer ihbar')
+
+    fireEvent.click(screen.getByRole('button', { name: /Okul önünde derin çukur/ }))
+    const detail = screen.getByRole('region', { name: 'Okul önünde derin çukur' })
+    expect(detail.textContent).toContain('Benzer ihbarlar (2)')
+    expect(detail.textContent).toContain('8 m uzakta')
+    expect(detail.textContent).toContain('%93 benzer')
+  })
+
   it('kategori, durum ve arama birlikte süzer', async () => {
     render(<PoolPage />)
     await screen.findByRole('list')

@@ -26,7 +26,7 @@ class _Photos extends FakeReportRepository {
   Future<List<Report>> myReports() async => [];
 
   @override
-  Future<void> create(NewReport report) async {}
+  Future<DuplicateOf?> create(NewReport report) async => null;
 }
 
 Future<_Photos> _open(WidgetTester tester, Report report) async {

@@ -1,5 +1,17 @@
 export type PoolStatus = 'Pending' | 'InProgress' | 'Resolved'
 
+/** Aynı soruna ait olabileceği tespit edilen yakın ihbar. */
+export type SimilarReport = {
+  id: string
+  title: string
+  status: PoolStatus
+  createdAt: string
+  /** İki ihbar arasındaki mesafe (metre). */
+  distanceMeters: number
+  /** Görsel + konum benzerliği, 0-1 arası. */
+  similarity: number
+}
+
 /** Kurumların gördüğü ihbar havuzundaki bir ihbar. */
 export type PoolReport = {
   id: string
@@ -17,6 +29,9 @@ export type PoolReport = {
   /** Sistem bu ihbarın kuruma ait olabileceğini düşünüyor; [relevanceReason] nedenini söyler. */
   relevant: boolean
   relevanceReason: string | null
+  /** Bu ihbara bağlanan benzer ihbar sayısı. */
+  duplicateCount: number
+  similarReports: SimilarReport[]
 }
 
 export const STATUS_LABEL: Record<PoolStatus, string> = {
@@ -27,7 +42,7 @@ export const STATUS_LABEL: Record<PoolStatus, string> = {
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
 
-// shortcut: ReportService'te kurumlara açık havuz uç noktası yok; arayüz bu örnek veriyle çalışır.
+// shortcut: ReportService'te kurumlara açık havuz ve mükerrer (duplicateCount/similarReports) uç noktası yok; arayüz bu örnek veriyle çalışır.
 // Uç nokta gelince fetchPool içi `request<PoolReport[]>(...)` olur, ekran değişmez.
 const SAMPLE: PoolReport[] = [
   {
@@ -45,6 +60,11 @@ const SAMPLE: PoolReport[] = [
     imageUrls: [],
     relevant: true,
     relevanceReason: 'Çankaya ilçesinde, yol hasarı',
+    duplicateCount: 2,
+    similarReports: [
+      { id: 'r-201', title: 'Okul girişinde çukur var', status: 'Pending', createdAt: hoursAgo(2), distanceMeters: 8, similarity: 0.93 },
+      { id: 'r-202', title: 'Atatürk Blv. yol çökmesi', status: 'Pending', createdAt: hoursAgo(4), distanceMeters: 35, similarity: 0.81 },
+    ],
   },
   {
     id: 'r-102',
@@ -61,6 +81,8 @@ const SAMPLE: PoolReport[] = [
     imageUrls: [],
     relevant: true,
     relevanceReason: 'Çankaya ilçesinde, aydınlatma',
+    duplicateCount: 0,
+    similarReports: [],
   },
   {
     id: 'r-103',
@@ -77,6 +99,8 @@ const SAMPLE: PoolReport[] = [
     imageUrls: [],
     relevant: true,
     relevanceReason: 'Çankaya ilçesinde, temizlik',
+    duplicateCount: 0,
+    similarReports: [],
   },
   {
     id: 'r-104',
@@ -93,6 +117,10 @@ const SAMPLE: PoolReport[] = [
     imageUrls: [],
     relevant: false,
     relevanceReason: null,
+    duplicateCount: 1,
+    similarReports: [
+      { id: 'r-203', title: 'Kaldırımda su akıyor', status: 'InProgress', createdAt: hoursAgo(6), distanceMeters: 12, similarity: 0.88 },
+    ],
   },
   {
     id: 'r-105',
@@ -109,6 +137,8 @@ const SAMPLE: PoolReport[] = [
     imageUrls: [],
     relevant: false,
     relevanceReason: null,
+    duplicateCount: 0,
+    similarReports: [],
   },
 ]
 
@@ -126,3 +156,5 @@ export function relativeTime(iso: string, now = Date.now()): string {
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} saat önce`
   return `${Math.floor(minutes / (60 * 24))} gün önce`
 }
+
+export const similarityPercent = (s: number) => `%${Math.round(s * 100)}`
