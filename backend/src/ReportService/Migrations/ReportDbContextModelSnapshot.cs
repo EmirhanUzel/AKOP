@@ -50,6 +50,9 @@ namespace ReportService.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<Guid?>("DuplicateOfReportId")
+                        .HasColumnType("uuid");
+
                     b.Property<double>("Latitude")
                         .HasColumnType("double precision");
 
@@ -78,6 +81,8 @@ namespace ReportService.Migrations
                         .HasColumnType("character varying(120)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DuplicateOfReportId");
 
                     b.HasIndex("Location");
 
@@ -121,6 +126,16 @@ namespace ReportService.Migrations
                         .IsUnique();
 
                     b.ToTable("ReportImages");
+                });
+
+            modelBuilder.Entity("ReportService.Models.Report", b =>
+                {
+                    b.HasOne("ReportService.Models.Report", "DuplicateOf")
+                        .WithMany()
+                        .HasForeignKey("DuplicateOfReportId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("DuplicateOf");
                 });
 
             modelBuilder.Entity("ReportService.Models.ReportImage", b =>

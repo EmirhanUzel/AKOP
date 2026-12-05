@@ -20,6 +20,10 @@ public class Report
 
     // Dinamik form cevapları; veritabanında jsonb, örnek: {"SIZE":"LARGE"}
     public string? Answers { get; set; }
+
+    // Mükerrer: bu ihbar başka bir ihbara bağlandıysa o ana ihbarın Id'si; bağımsız ihbarda null
+    public Guid? DuplicateOfReportId { get; set; }
+    public Report? DuplicateOf { get; set; }
     public ReportStatus Status {get;set;} = ReportStatus.Pending;
     public DateTime CreatedAt {get;set;} = DateTime.UtcNow;
     public List<ReportImage> Images { get; set; } = new();
