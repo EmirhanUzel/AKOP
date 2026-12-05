@@ -107,6 +107,9 @@ namespace ReportService.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.PrimitiveCollection<float[]>("Embedding")
+                        .HasColumnType("real[]");
+
                     b.Property<Guid>("ReportId")
                         .HasColumnType("uuid");
 

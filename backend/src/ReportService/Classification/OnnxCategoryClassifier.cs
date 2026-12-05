@@ -11,6 +11,8 @@ public sealed class OnnxCategoryClassifier : ICategoryClassifier, IDisposable
     private readonly InferenceSession? _session;
     private readonly string[] _classes = Array.Empty<string>();
     private readonly string _inputName = "image";
+    private readonly string _outputName = "probabilities";
+    private readonly string? _embeddingName;
 
     public OnnxCategoryClassifier(
         IConfiguration configuration,
@@ -42,15 +44,48 @@ public sealed class OnnxCategoryClassifier : ICategoryClassifier, IDisposable
             .ToArray();
 
         _inputName = metadata.RootElement.GetProperty("input").GetString()!;
+        _outputName = metadata.RootElement.GetProperty("output").GetString()!;
+
+        // Eski model dosyasında vektör çıktısı yok: benzer ihbar tespiti yalnızca konumla çalışır
+        if (metadata.RootElement.TryGetProperty("embedding", out var embedding))
+        {
+            _embeddingName = embedding.GetString();
+        }
 
         _session = new InferenceSession(modelPath);
 
         logger.LogInformation("Kategori modeli yüklendi: {Model}", modelPath);
+
+        if (_embeddingName == null)
+        {
+            logger.LogWarning("Model fotoğraf vektörü döndürmüyor; görsel benzerlik kapalı. Model ai/scripts/export_onnx.py ile yeniden üretilmeli.");
+        }
     }
 
     public bool IsAvailable => _session != null;
 
+    public bool SupportsEmbedding => _session != null && _embeddingName != null;
+
     public IReadOnlyDictionary<string, float> Classify(Stream imageStream)
+    {
+        var probabilities = Run(imageStream, _outputName);
+
+        return _classes
+            .Select((code, index) => (code, probability: probabilities[index]))
+            .ToDictionary(item => item.code, item => item.probability);
+    }
+
+    public float[] Embed(Stream imageStream)
+    {
+        if (_embeddingName == null)
+        {
+            throw new InvalidOperationException("Model fotoğraf vektörü döndürmüyor.");
+        }
+
+        return Run(imageStream, _embeddingName);
+    }
+
+    private float[] Run(Stream imageStream, string outputName)
     {
         if (_session == null)
         {
@@ -62,14 +97,12 @@ public sealed class OnnxCategoryClassifier : ICategoryClassifier, IDisposable
             new[] { 1, 3, CategoryImagePreprocessor.ImageSize, CategoryImagePreprocessor.ImageSize }
         );
 
-        // InferenceSession.Run aynı anda birden çok istekten çağrılabilir
-        using var results = _session.Run(new[] { NamedOnnxValue.CreateFromTensor(_inputName, input) });
+        // InferenceSession.Run aynı anda birden çok istekten çağrılabilir; yalnızca istenen çıktı hesaplanır
+        using var results = _session.Run(
+            new[] { NamedOnnxValue.CreateFromTensor(_inputName, input) },
+            new[] { outputName });
 
-        var probabilities = results[0].AsEnumerable<float>().ToArray();
-
-        return _classes
-            .Select((code, index) => (code, probability: probabilities[index]))
-            .ToDictionary(item => item.code, item => item.probability);
+        return results[0].AsEnumerable<float>().ToArray();
     }
 
     public void Dispose()
