@@ -132,6 +132,8 @@ public class ReportService : IReportService
                 // Ana ihbar + ona bağlı olanlar; yeni ihbar artık bunların içinde
                 ReportCount = await _reportRepository.CountLinkedAsync(duplicate.Root.Id) + 1
             };
+            response.ReportCount = response.DuplicateOf.ReportCount;
+            response.Status = DisplayedStatus(report.Status, duplicate.Root.Status).ToString();
         }
 
         return response;
@@ -312,13 +314,8 @@ public class ReportService : IReportService
     public async Task<List<ReportResponseDto>> GetMineAsync (string citizenId)
     {
         var results = await _reportRepository.GetByCitizenIdAsync(citizenId);
-        var responses = new List<ReportResponseDto>();
-        
-        foreach(var report in results)
-        {
-            responses.Add(MapToResponse(report));
-        }
-        return responses;
+
+        return await MapWithGroupAsync(results);
     }
 
     public async Task<ReportResponseDto?> GetMineByIdAsync(Guid reportId, string citizenId)
@@ -330,7 +327,45 @@ public class ReportService : IReportService
             return null;
         }
 
-        return MapToResponse(report);
+        return (await MapWithGroupAsync(new List<Report> { report })).Single();
+    }
+
+    // Benzer ihbar grubu: kaç kişinin bildirdiği ve bağlı ihbarda ana ihbarın durumu. Yalnızca sayı ve durum okunur
+    private async Task<List<ReportResponseDto>> MapWithGroupAsync(List<Report> reports)
+    {
+        var rootIds = reports
+            .Select(report => report.DuplicateOfReportId ?? report.Id)
+            .Distinct()
+            .ToList();
+        var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
+        var rootStatuses = await _reportRepository.GetStatusesAsync(reports
+            .Where(report => report.DuplicateOfReportId != null)
+            .Select(report => report.DuplicateOfReportId!.Value)
+            .Distinct()
+            .ToList());
+
+        return reports
+            .Select(report =>
+            {
+                var response = MapToResponse(report);
+                var rootId = report.DuplicateOfReportId ?? report.Id;
+
+                response.ReportCount = linkedCounts.GetValueOrDefault(rootId) + 1;
+
+                if (report.DuplicateOfReportId != null && rootStatuses.TryGetValue(rootId, out var rootStatus))
+                {
+                    response.Status = DisplayedStatus(report.Status, rootStatus).ToString();
+                }
+
+                return response;
+            })
+            .ToList();
+    }
+
+    // Bağlı ihbar ana ihbarın durumunu gösterir; "Çözüldü" hariç: o, kurum bağlı ihbarı da onaylayınca kendi durumuna yazılır
+    private static ReportStatus DisplayedStatus(ReportStatus own, ReportStatus root)
+    {
+        return root == ReportStatus.Resolved ? own : root;
     }
 
     public async Task<ReportImageFile?> GetImageAsync(Guid reportId, Guid imageId, string citizenId)
