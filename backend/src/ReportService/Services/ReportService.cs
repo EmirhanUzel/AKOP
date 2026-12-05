@@ -14,11 +14,15 @@ public class ReportService : IReportService
 {
     private readonly IReportRepository _reportRepository;
     private readonly IFileStorage _fileStorage;
+    private readonly double _sameSubcategoryMeters;
+    private readonly double _missingSubcategoryMeters;
 
-    public ReportService(IReportRepository reportRepository, IFileStorage fileStorage)
+    public ReportService(IReportRepository reportRepository, IFileStorage fileStorage, IConfiguration configuration)
     {
         _reportRepository = reportRepository;
         _fileStorage = fileStorage;
+        _sameSubcategoryMeters = configuration.GetValue("DuplicateDetection:SameSubcategoryMeters", 30.0);
+        _missingSubcategoryMeters = configuration.GetValue("DuplicateDetection:MissingSubcategoryMeters", 15.0);
     }
 
     public async Task<ReportResponseDto> CreateAsync(CreateReportDto dto, string citizenId)
@@ -74,6 +78,10 @@ public class ReportService : IReportService
             Answers = answers == null ? null : JsonSerializer.Serialize(answers)
         };
 
+        // İhbar her durumda kaydedilir; benzer bir ihbar varsa yalnızca ona bağlanır
+        var duplicate = await FindDuplicateAsync(report.Location, categoryCode, subcategoryCode);
+        report.DuplicateOfReportId = duplicate?.Root.Id;
+
         var savedKeys = new List<string>();
 
         try
@@ -112,7 +120,107 @@ public class ReportService : IReportService
             throw;
         }
 
-        return MapToResponse(report);
+        var response = MapToResponse(report);
+
+        if (duplicate != null)
+        {
+            response.DuplicateOf = new DuplicateOfDto
+            {
+                Id = duplicate.Root.Id,
+                Title = CategoryTitle(duplicate.Root.CategoryCode, duplicate.Root.SubcategoryCode),
+                LocationText = $"Yaklaşık {Math.Round(duplicate.DistanceMeters)} m uzakta",
+                // Ana ihbar + ona bağlı olanlar; yeni ihbar artık bunların içinde
+                ReportCount = await _reportRepository.CountLinkedAsync(duplicate.Root.Id) + 1
+            };
+        }
+
+        return response;
+    }
+
+    private record DuplicateMatch(Report Root, double DistanceMeters);
+
+    // Mükerrer, ilk sürüm: aynı kategoride, yakında, çözülmemiş bir ihbar varsa yeni ihbar onun ana ihbarına bağlanır.
+    // Alt kategori isteğe bağlı olduğu için engel değil ipucu: ikisinde de aynıysa 30 m, biri boşsa 15 m, farklıysa bağlanmaz.
+    // Görsel benzerlik sonraki adımda eklenecek
+    private async Task<DuplicateMatch?> FindDuplicateAsync(Point location, string? categoryCode, string? subcategoryCode)
+    {
+        if (categoryCode == null)
+        {
+            return null;
+        }
+
+        var nearby = await _reportRepository.GetNearbyOpenAsync(location, _sameSubcategoryMeters, categoryCode, 10);
+
+        foreach (var candidate in nearby)
+        {
+            // Zincir oluşmasın: aday başka bir ihbara bağlıysa onun ana ihbarı kullanılır
+            var root = candidate.Report.DuplicateOfReportId == null
+                ? candidate.Report
+                : await _reportRepository.GetByIdAsync(candidate.Report.DuplicateOfReportId.Value);
+
+            if (root == null || root.Status == ReportStatus.Resolved)
+            {
+                continue;
+            }
+
+            var maxMeters = LinkRadius(subcategoryCode, root.SubcategoryCode);
+
+            if (maxMeters == null)
+            {
+                continue;
+            }
+
+            // Mesafe ana ihbara ölçülür; yoksa bağlı ihbarlar üzerinden grup sokak boyunca uzayabilir
+            var distance = DistanceMeters(location, root.Location);
+
+            if (distance <= maxMeters)
+            {
+                return new DuplicateMatch(root, distance);
+            }
+        }
+
+        return null;
+    }
+
+    // Bağlama için en fazla mesafe; null: alt kategoriler farklı, bağlanmaz
+    private double? LinkRadius(string? subcategoryCode, string? rootSubcategoryCode)
+    {
+        if (subcategoryCode == null || rootSubcategoryCode == null)
+        {
+            return _missingSubcategoryMeters;
+        }
+
+        return subcategoryCode == rootSubcategoryCode
+            ? _sameSubcategoryMeters
+            : null;
+    }
+
+    // İki GPS noktası arası metre (haversine); bellekteki iki nokta için, veritabanı sorgusu gerekmez
+    private static double DistanceMeters(Point a, Point b)
+    {
+        const double earthRadius = 6371000;
+        double ToRadians(double degrees) => degrees * Math.PI / 180;
+
+        var dLat = ToRadians(b.Y - a.Y);
+        var dLon = ToRadians(b.X - a.X);
+        var h = Math.Pow(Math.Sin(dLat / 2), 2)
+            + Math.Cos(ToRadians(a.Y)) * Math.Cos(ToRadians(b.Y)) * Math.Pow(Math.Sin(dLon / 2), 2);
+
+        return 2 * earthRadius * Math.Asin(Math.Sqrt(h));
+    }
+
+    private static string CategoryTitle(string? categoryCode, string? subcategoryCode)
+    {
+        var category = ReportCategories.List.FirstOrDefault(category => category.Code == categoryCode);
+
+        if (category == null)
+        {
+            return "";
+        }
+
+        var subcategory = category.Subcategories.FirstOrDefault(subcategory => subcategory.Code == subcategoryCode);
+
+        return subcategory == null ? category.Name : $"{category.Name} · {subcategory.Name}";
     }
 
     // Her cevap seçilen kategorinin bir sorusuna ve o sorunun bir seçeneğine ait olmalı

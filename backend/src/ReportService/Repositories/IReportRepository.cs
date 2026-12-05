@@ -11,4 +11,6 @@ public interface IReportRepository
     Task<Report?> GetCitizenReportAsync(Guid reportId, string citizenId);
     Task<ReportImage?> GetCitizenImageAsync(Guid reportId, Guid imageId, string citizenId);
     Task<List<NearbyReport>> GetNearbyOpenAsync(Point point, double radiusMeters, string? categoryCode, int limit);
+    Task<Report?> GetByIdAsync(Guid reportId);
+    Task<int> CountLinkedAsync(Guid rootReportId);
 }

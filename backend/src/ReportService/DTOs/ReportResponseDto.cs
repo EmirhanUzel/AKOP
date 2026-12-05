@@ -18,4 +18,22 @@ public class ReportResponseDto
 
     // Göreli adresler; istemci kendi ReportService adresinin önüne ekler
     public List<string> ImageUrls { get; set; } = new();
+
+    // Yalnızca oluşturma yanıtında: ihbar mevcut bir ihbara bağlandıysa o ihbar
+    public DuplicateOfDto? DuplicateOf { get; set; }
+}
+
+// Başka bir vatandaşın ihbarı olabilir: onun yazdığı başlık, açıklama ve adres tarifi dönmez
+public class DuplicateOfDto
+{
+    public Guid Id { get; set; }
+
+    // Kategori ve alt kategori adı, örnek: "Yol hasarı · Çukur"
+    public string Title { get; set; } = "";
+
+    // Örnek: "Yaklaşık 12 m uzakta"
+    public string LocationText { get; set; } = "";
+
+    // Bu sorunu bildiren toplam kişi, yeni ihbar dahil
+    public int ReportCount { get; set; }
 }

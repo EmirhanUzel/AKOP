@@ -55,6 +55,14 @@ public class ReportDbContext : DbContext
             entity.HasIndex(report => report.Location)
                 .HasMethod("gist");
 
+            // Bağlı ihbar her zaman ana ihbarı gösterir; ana ihbar silinse bile bağlı ihbarlar silinmez
+            entity.HasOne(report => report.DuplicateOf)
+                .WithMany()
+                .HasForeignKey(report => report.DuplicateOfReportId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(report => report.DuplicateOfReportId);
+
             entity.Property(report => report.Status)
                 .IsRequired()
                 .HasConversion<string>()
