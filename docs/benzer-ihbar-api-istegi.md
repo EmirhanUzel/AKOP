@@ -6,6 +6,20 @@ Arayüzde "mükerrer" yerine **"benzer ihbar"** ifadesi kullanılıyor. Kodda/al
 
 Alan adları **öneri**dir. Farklı isim/yapı seçersen bu dosyayı güncelle, frontend'i ona uydururuz.
 
+## Backend durumu
+
+| Bölüm | Durum | PR |
+|---|---|---|
+| 1. `POST` → `duplicateOf` | ✅ Yapıldı. Alan adları aynı; `title` ve `locationText` içeriği farklı (aşağıda). | #54 |
+| 2. `mine` → `reportCount`, durum senkronu | ✅ Yapıldı. "Çözüldü" için istisna var (aşağıda). | #55 |
+| Görsel benzerlik (bağlama kararına fotoğraf da katılıyor) | ✅ Yapıldı. | #56 |
+| 3. Kurum havuzu → `duplicateCount`, `similarReports` | ⏳ Bekliyor. Havuz uç noktası yazılırken eklenecek. | — |
+| 4. Bilerek yapılmayanlar | Değişmedi. | — |
+
+#54 → #55 → #56 sırayla birbirinin üstüne açıldı; `main`'e bu sırayla merge edilecek.
+
+**Bağlama kuralı:** Aynı kategori şart. Alt kategori ikisinde de var ve aynıysa 30 m, birinde ya da ikisinde boşsa 15 m içindeki açık (çözülmemiş) ihbara bağlanır. Alt kategoriler farklıysa bağlanmaz. Fotoğraflar çok benziyorsa (≥ 0.90) mesafe 30 m'ye çıkar, hiç benzemiyorsa (< 0.60) bağlanmaz. Mesafe her zaman ana ihbara ölçülür; bağlı ihbara bağlanan olmaz, hep ana ihbara bağlanır.
+
 ---
 
 ## 1. Mobil: `POST /api/Reports` yanıtı
@@ -18,8 +32,8 @@ Mevcut istek aynı kalıyor (multipart). Yanıta tek bir **opsiyonel** alan ekle
   "status": "Pending",
   "duplicateOf": {
     "id": "mevcut-ihbar-id",
-    "title": "Okul önünde derin çukur",
-    "locationText": "Kızılay Mah., Atatürk Blv. No: 12",
+    "title": "Yol hasarı · Çukur",
+    "locationText": "Yaklaşık 16 m uzakta",
     "reportCount": 3
   }
 }
@@ -29,8 +43,8 @@ Mevcut istek aynı kalıyor (multipart). Yanıta tek bir **opsiyonel** alan ekle
 |---|---|---|---|
 | `duplicateOf` | object \| null | hayır | Sistem yeni ihbarı mevcut bir ihbara bağladıysa o ihbar. Yeni bağımsız kayıtsa `null` ya da hiç yok. |
 | `duplicateOf.id` | string | evet | Bağlanılan (ana) ihbarın id'si. |
-| `duplicateOf.title` | string | hayır | Ana ihbarın başlığı. |
-| `duplicateOf.locationText` | string | hayır | Ana ihbarın okunur konumu. |
+| `duplicateOf.title` | string | hayır | Ana ihbarın kategori adı, varsa alt kategoriyle (`Yol hasarı · Çukur`). |
+| `duplicateOf.locationText` | string | hayır | Yeni ihbarın ana ihbara uzaklığı (`Yaklaşık 16 m uzakta`). |
 | `duplicateOf.reportCount` | int | hayır | Ana ihbarı bildiren toplam kişi (yeni ihbar dahil). Gelmezse "N kişi daha bildirdi" satırı gösterilmez. |
 
 Mobil davranış: `duplicateOf` varsa "Bu sorun zaten bildirilmiş — ihbarınız mevcut kayda bağlandı, İhbarlarım'dan takip edebilirsiniz" penceresi açılır; yoksa her zamanki "İhbarınız gönderildi".
@@ -40,6 +54,8 @@ Notlar:
 - Bağlanan ihbar da vatandaşın kendi ihbarı olarak kaydedilmeli ve `GET /api/Reports/mine` listesinde görünmeli. Ayrıntı 2. bölümde.
 - Belirsiz eşik durumunda (emin değilsek) `duplicateOf` gönderme; manuel inceleme hafta 12'nin işi.
 - Mobil kod: `mobile/akop_mobile/lib/features/reports/domain/report.dart` → `DuplicateOf.fromJson`. Eksik/yanlış tipli alanlarda hata fırlatmaz.
+- **Backend notu (#54):** Ana ihbar başka bir vatandaşa ait olabilir. Onun yazdığı başlık ve adres bu vatandaşa gösterilmesin diye `title` kategori adı, `locationText` uzaklık olarak dönüyor. Alan adları ve tipleri aynı, mobilde değişiklik gerekmiyor.
+- Bağlanınca yanıttaki `status` da ana ihbarın durumu olarak döner (2. bölümdeki kural).
 
 ## 2. Mobil: `GET /api/Reports/mine` (İhbarlarım)
 
@@ -66,6 +82,7 @@ Mobil davranış: `reportCount > 1` ise kartta ve ihbar detayında "+(reportCoun
 
 Notlar:
 - **Durum senkronu:** Bağlı ihbarın `status` alanı ana ihbarla aynı dönmeli. Kurum ana ihbarı "Devam eden" yaptığında bağlı ihbar "Onay bekleyen"de kalırsa vatandaş yanlış bilgi görür. Mobil tarafta ek iş yok.
+  - **Backend notu (#55):** Ana ihbar `Resolved` ise bağlı ihbar kendi durumunu gösterir. Kurum ana ihbarı kapattığında, aynı yerde sorunu yeniden bildiren vatandaşın ihbarı kendiliğinden "Çözüldü" görünmesin diye. Çözülmüş ana ihbara yeni ihbar zaten bağlanmıyor.
 - **Gizlilik:** Yalnızca sayı döner. Diğer bildirenlerin adı, fotoğrafı ve açıklaması `mine` cevabına girmemeli.
 - Mobil kod: `api_report_repository.dart` → `_report`, `report_card.dart` → `ReporterCount`.
 
@@ -102,6 +119,8 @@ Kurum havuzu uç noktası henüz yok (`web/akop_admin/src/features/kurum/pool.ts
 
 `similarReports` listeyi şişirirse yalnızca detay uç noktasında (`GET /api/Reports/{id}`) dönebilir; o zaman haber ver, detayı ayrı istek yaparız.
 
+**Backend notu:** Bu bölüm henüz yapılmadı; kurum havuzu uç noktasıyla birlikte gelecek. #56'dan sonra hesaplanabilen değer **yalnızca fotoğraf benzerliği** (iki ihbarın fotoğrafları arasındaki en yüksek benzerlik); konum ayrı alan olarak `distanceMeters`'ta. Fotoğrafı olmayan ya da eski model dosyasıyla yüklenmiş ihbarlarda `similarity` `null` olabilir; o durumda frontend yüzdeyi göstermesin. Ölçümlerde aynı ağacın farklı fotoğrafları 0.77–0.94 arasında çıktı, yani "%80 benzer" düşük bir değer değil.
+
 ## 4. Bilerek yapılmayanlar
 
 - **Birleştir / "Benzer değil" butonları:** PDF'te hafta 12 (React manuel inceleme ekranı). O hafta için `POST /api/Reports/{id}/merge` benzeri bir uç nokta gerekecek.
@@ -110,3 +129,5 @@ Kurum havuzu uç noktası henüz yok (`web/akop_admin/src/features/kurum/pool.ts
 ## 5. Lokal test notu
 
 - Mevcut lokal `akop_report` veritabanında PostGIS eklentisi ve `AddLocationPointToReport` migration'ı yok; `akop-identity-db` container'ı düz `postgres:17` imajı. PostGIS'li sürümü çalıştırmak için `postgis/postgis:17-3.5` gibi bir imaj gerekecek.
+- PR'lar merge edildikten sonra ReportService migration'ları uygulanmalı (`AddDuplicateOfToReport`, `AddEmbeddingToReportImage`).
+- Görsel benzerlik için model dosyası yeniden üretilmeli: `ai/scripts/export_onnx.py` çalıştırılınca ONNX dosyası fotoğraf vektörünü de döndürür. Eski model dosyasıyla servis çalışır, kategori önerisi devam eder; yalnızca bağlama kararı fotoğrafa bakmadan konuma göre verilir.

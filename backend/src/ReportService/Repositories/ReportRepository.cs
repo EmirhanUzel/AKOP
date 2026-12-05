@@ -86,6 +86,17 @@ public class ReportRepository : IReportRepository
             .ToDictionaryAsync(report => report.Id, report => report.Status);
     }
 
+    // Ana ihbarın ve ona bağlı ihbarların fotoğraf vektörleri; aynı sorunun farklı açılardan fotoğrafları da karşılaştırılır
+    public async Task<List<float[]>> GetGroupEmbeddingsAsync(Guid rootReportId)
+    {
+        return await _reportDbContext.ReportImages
+            .Where(image =>
+                image.Embedding != null &&
+                (image.ReportId == rootReportId || image.Report.DuplicateOfReportId == rootReportId))
+            .Select(image => image.Embedding!)
+            .ToListAsync();
+    }
+
     // PostGIS: IsWithinDistance → ST_DWithin, Distance → ST_Distance; geography kolonunda ikisi de metre
     public async Task<List<NearbyReport>> GetNearbyOpenAsync(Point point, double radiusMeters, string? categoryCode, int limit)
     {

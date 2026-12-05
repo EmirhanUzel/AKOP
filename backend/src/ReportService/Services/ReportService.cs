@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using NetTopologySuite.Geometries;
 
+using ReportService.Classification;
 using ReportService.Constants;
 using ReportService.Repositories;
 using ReportService.Models;
@@ -14,15 +15,28 @@ public class ReportService : IReportService
 {
     private readonly IReportRepository _reportRepository;
     private readonly IFileStorage _fileStorage;
+    private readonly ICategoryClassifier _classifier;
+    private readonly ILogger<ReportService> _logger;
     private readonly double _sameSubcategoryMeters;
     private readonly double _missingSubcategoryMeters;
+    private readonly double _visualMatchSimilarity;
+    private readonly double _visualMismatchSimilarity;
 
-    public ReportService(IReportRepository reportRepository, IFileStorage fileStorage, IConfiguration configuration)
+    public ReportService(
+        IReportRepository reportRepository,
+        IFileStorage fileStorage,
+        ICategoryClassifier classifier,
+        IConfiguration configuration,
+        ILogger<ReportService> logger)
     {
         _reportRepository = reportRepository;
         _fileStorage = fileStorage;
+        _classifier = classifier;
+        _logger = logger;
         _sameSubcategoryMeters = configuration.GetValue("DuplicateDetection:SameSubcategoryMeters", 30.0);
         _missingSubcategoryMeters = configuration.GetValue("DuplicateDetection:MissingSubcategoryMeters", 15.0);
+        _visualMatchSimilarity = configuration.GetValue("DuplicateDetection:VisualMatchSimilarity", 0.90);
+        _visualMismatchSimilarity = configuration.GetValue("DuplicateDetection:VisualMismatchSimilarity", 0.60);
     }
 
     public async Task<ReportResponseDto> CreateAsync(CreateReportDto dto, string citizenId)
@@ -79,7 +93,8 @@ public class ReportService : IReportService
         };
 
         // İhbar her durumda kaydedilir; benzer bir ihbar varsa yalnızca ona bağlanır
-        var duplicate = await FindDuplicateAsync(report.Location, categoryCode, subcategoryCode);
+        var embeddings = dto.Files.Select(EmbedOrNull).ToList();
+        var duplicate = await FindDuplicateAsync(report.Location, categoryCode, subcategoryCode, embeddings);
         report.DuplicateOfReportId = duplicate?.Root.Id;
 
         var savedKeys = new List<string>();
@@ -103,7 +118,8 @@ public class ReportService : IReportService
                 {
                     StorageKey = key,
                     ContentType = format.ContentType,
-                    SizeBytes = file.Length
+                    SizeBytes = file.Length,
+                    Embedding = embeddings[i]
                 });
             }
 
@@ -139,12 +155,37 @@ public class ReportService : IReportService
         return response;
     }
 
-    private record DuplicateMatch(Report Root, double DistanceMeters);
+    private record DuplicateMatch(Report Root, double DistanceMeters, double? Similarity);
 
-    // Mükerrer, ilk sürüm: aynı kategoride, yakında, çözülmemiş bir ihbar varsa yeni ihbar onun ana ihbarına bağlanır.
+    // Fotoğrafın CLIP vektörü; model yoksa ya da fotoğraf çözülemezse null (benzer ihbar tespiti yalnızca konumla çalışır)
+    private float[]? EmbedOrNull(IFormFile file)
+    {
+        if (!_classifier.SupportsEmbedding)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = file.OpenReadStream();
+            return _classifier.Embed(stream);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            _logger.LogWarning(exception, "Fotoğraf vektörü hesaplanamadı; benzer ihbar tespiti bu fotoğrafsız yapılacak.");
+            return null;
+        }
+    }
+
+    // Mükerrer: aynı kategoride, yakında, çözülmemiş bir ihbar varsa yeni ihbar onun ana ihbarına bağlanır.
     // Alt kategori isteğe bağlı olduğu için engel değil ipucu: ikisinde de aynıysa 30 m, biri boşsa 15 m, farklıysa bağlanmaz.
-    // Görsel benzerlik sonraki adımda eklenecek
-    private async Task<DuplicateMatch?> FindDuplicateAsync(Point location, string? categoryCode, string? subcategoryCode)
+    // Görsel benzerlik yardımcı sinyal: CLIP sahnenin türünü tanır, "tam olarak o çukur" demez (farklı iki ağaç 0,84 çıkabiliyor).
+    // Bu yüzden tek başına bağlamaz; çok benzerse (≥ 0,90) mesafeyi 30 m'ye açar, hiç benzemiyorsa (< 0,60) bağlamayı engeller
+    private async Task<DuplicateMatch?> FindDuplicateAsync(
+        Point location,
+        string? categoryCode,
+        string? subcategoryCode,
+        IReadOnlyList<float[]?> embeddings)
     {
         if (categoryCode == null)
         {
@@ -172,16 +213,56 @@ public class ReportService : IReportService
                 continue;
             }
 
+            var similarity = MaxSimilarity(embeddings, await _reportRepository.GetGroupEmbeddingsAsync(root.Id));
+
+            if (similarity < _visualMismatchSimilarity)
+            {
+                continue;
+            }
+
+            if (similarity >= _visualMatchSimilarity)
+            {
+                maxMeters = _sameSubcategoryMeters;
+            }
+
             // Mesafe ana ihbara ölçülür; yoksa bağlı ihbarlar üzerinden grup sokak boyunca uzayabilir
             var distance = DistanceMeters(location, root.Location);
 
             if (distance <= maxMeters)
             {
-                return new DuplicateMatch(root, distance);
+                _logger.LogInformation(
+                    "İhbar {RootId} ihbarına bağlanıyor: {Distance:F0} m, görsel benzerlik {Similarity}",
+                    root.Id, distance, similarity?.ToString("F2") ?? "yok");
+
+                return new DuplicateMatch(root, distance, similarity);
             }
         }
 
         return null;
+    }
+
+    // İki ihbarın fotoğrafları arasındaki en yüksek benzerlik; vektörler normalize olduğu için iç çarpım = kosinüs benzerliği.
+    // Taraflardan birinde vektör yoksa null: karar yalnızca konumla verilir
+    private static double? MaxSimilarity(IReadOnlyList<float[]?> ours, IReadOnlyList<float[]> theirs)
+    {
+        double? best = null;
+
+        foreach (var a in ours.OfType<float[]>())
+        {
+            foreach (var b in theirs.Where(b => b.Length == a.Length))
+            {
+                var dot = 0.0;
+
+                for (var i = 0; i < a.Length; i++)
+                {
+                    dot += a[i] * b[i];
+                }
+
+                best = best == null ? dot : Math.Max(best.Value, dot);
+            }
+        }
+
+        return best;
     }
 
     // Bağlama için en fazla mesafe; null: alt kategoriler farklı, bağlanmaz

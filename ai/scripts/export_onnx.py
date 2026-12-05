@@ -5,7 +5,7 @@ Kullanım (ai klasöründen):
 
 Girdi: models/linear_probe.json (train_linear_probe.py çıktısı)
 Çıktı:
-    models/akop_category.onnx   girdi "image" [N,3,224,224] float32, çıktı "probabilities" [N,8]
+    models/akop_category.onnx   girdi "image" [N,3,224,224] float32, çıktılar "probabilities" [N,8] ve "embedding" [N,512]
     models/akop_category.json   sınıflar ve ön işleme ayarları (.NET tarafı bunu okur)
 
 ReportService'teki ön işleme buradaki preprocess() ile aynı olmalı:
@@ -31,7 +31,11 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
 class CategoryModel(torch.nn.Module):
-    """Normalize edilmiş fotoğraf → CLIP temsili → L2 normalize → linear probe → softmax."""
+    """Normalize edilmiş fotoğraf → CLIP temsili → L2 normalize → linear probe → softmax.
+
+    Normalize edilmiş CLIP temsili de ikinci çıktı olarak döner: iki fotoğrafın benzerliği iki vektörün iç çarpımıdır
+    (benzer ihbar tespiti).
+    """
 
     def __init__(self, clip_model, coef: np.ndarray, intercept: np.ndarray):
         super().__init__()
@@ -40,10 +44,10 @@ class CategoryModel(torch.nn.Module):
         self.linear.weight.data = torch.tensor(coef, dtype=torch.float32)
         self.linear.bias.data = torch.tensor(intercept, dtype=torch.float32)
 
-    def forward(self, image: torch.Tensor) -> torch.Tensor:
+    def forward(self, image: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         features = self.visual(image)
         features = features / features.norm(dim=-1, keepdim=True)
-        return torch.softmax(self.linear(features), dim=-1)
+        return torch.softmax(self.linear(features), dim=-1), features
 
 
 def preprocess(path: Path) -> np.ndarray:
@@ -69,14 +73,14 @@ def main() -> None:
     onnx_path = MODELS_DIR / "akop_category.onnx"
     torch.onnx.export(
         model, torch.zeros(1, 3, IMAGE_SIZE, IMAGE_SIZE), onnx_path,
-        input_names=["image"], output_names=["probabilities"],
-        dynamic_axes={"image": {0: "batch"}, "probabilities": {0: "batch"}},
+        input_names=["image"], output_names=["probabilities", "embedding"],
+        dynamic_axes={"image": {0: "batch"}, "probabilities": {0: "batch"}, "embedding": {0: "batch"}},
         opset_version=17, dynamo=False,
     )
     (MODELS_DIR / "akop_category.json").write_text(json.dumps({
         "model": f"{probe['model']} ({probe['pretrained']}) + linear probe (C={probe['C']})",
         "classes": probe["classes"],
-        "input": "image", "output": "probabilities",
+        "input": "image", "output": "probabilities", "embedding": "embedding",
         "preprocessing": {"size": IMAGE_SIZE, "resize": "shortest side, bicubic", "crop": "center",
                           "scale": "1/255", "mean": MEAN, "std": STD, "layout": "NCHW", "channels": "RGB"},
     }, indent=1), encoding="utf-8")
@@ -90,7 +94,7 @@ def main() -> None:
     for path in paths:
         with torch.no_grad():
             image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-            expected = model(clip_preprocess(image).unsqueeze(0))[0].numpy()
+            expected = model(clip_preprocess(image).unsqueeze(0))[0][0].numpy()
         start = time.perf_counter()
         actual = session.run(None, {"image": preprocess(path)[None]})[0][0]
         elapsed += time.perf_counter() - start
