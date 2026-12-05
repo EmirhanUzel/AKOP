@@ -13,4 +13,6 @@ public interface IReportRepository
     Task<List<NearbyReport>> GetNearbyOpenAsync(Point point, double radiusMeters, string? categoryCode, int limit);
     Task<Report?> GetByIdAsync(Guid reportId);
     Task<int> CountLinkedAsync(Guid rootReportId);
+    Task<Dictionary<Guid, int>> CountLinkedAsync(IReadOnlyCollection<Guid> rootReportIds);
+    Task<Dictionary<Guid, ReportStatus>> GetStatusesAsync(IReadOnlyCollection<Guid> reportIds);
 }

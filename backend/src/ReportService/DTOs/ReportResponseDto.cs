@@ -19,6 +19,9 @@ public class ReportResponseDto
     // Göreli adresler; istemci kendi ReportService adresinin önüne ekler
     public List<string> ImageUrls { get; set; } = new();
 
+    // Bu sorunu bildiren toplam kişi, kullanıcı dahil; ana ihbarda ve ona bağlı ihbarlarda aynı sayı
+    public int ReportCount { get; set; } = 1;
+
     // Yalnızca oluşturma yanıtında: ihbar mevcut bir ihbara bağlandıysa o ihbar
     public DuplicateOfDto? DuplicateOf { get; set; }
 }

@@ -67,6 +67,25 @@ public class ReportRepository : IReportRepository
             .CountAsync(report => report.DuplicateOfReportId == rootReportId);
     }
 
+    // Birden fazla ana ihbar için tek sorguda bağlı ihbar sayıları; bağlısı olmayan ana ihbar sözlükte yer almaz
+    public async Task<Dictionary<Guid, int>> CountLinkedAsync(IReadOnlyCollection<Guid> rootReportIds)
+    {
+        return await _reportDbContext.Reports
+            .Where(report => report.DuplicateOfReportId != null && rootReportIds.Contains(report.DuplicateOfReportId.Value))
+            .GroupBy(report => report.DuplicateOfReportId!.Value)
+            .Select(group => new { RootId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(group => group.RootId, group => group.Count);
+    }
+
+    // Yalnızca durum alanı; başka vatandaşların ihbar içeriği okunmaz
+    public async Task<Dictionary<Guid, ReportStatus>> GetStatusesAsync(IReadOnlyCollection<Guid> reportIds)
+    {
+        return await _reportDbContext.Reports
+            .Where(report => reportIds.Contains(report.Id))
+            .Select(report => new { report.Id, report.Status })
+            .ToDictionaryAsync(report => report.Id, report => report.Status);
+    }
+
     // PostGIS: IsWithinDistance → ST_DWithin, Distance → ST_Distance; geography kolonunda ikisi de metre
     public async Task<List<NearbyReport>> GetNearbyOpenAsync(Point point, double radiusMeters, string? categoryCode, int limit)
     {
