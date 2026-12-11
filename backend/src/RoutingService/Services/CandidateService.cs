@@ -1,0 +1,160 @@
+using Microsoft.EntityFrameworkCore;
+
+using RoutingService.Clients;
+using RoutingService.DTOs;
+using RoutingService.Models;
+using RoutingService.Repositories;
+
+namespace RoutingService.Services;
+
+public class CandidateService : ICandidateService
+{
+    public const int MinRejectReasonLength = 10;
+
+    private readonly ICandidateRepository _candidateRepository;
+    private readonly IReportClient _reportClient;
+    private readonly ILogger<CandidateService> _logger;
+
+    public CandidateService(
+        ICandidateRepository candidateRepository,
+        IReportClient reportClient,
+        ILogger<CandidateService> logger)
+    {
+        _candidateRepository = candidateRepository;
+        _reportClient = reportClient;
+        _logger = logger;
+    }
+
+    public async Task<List<CandidateResponseDto>> GetMineAsync(Guid organizationId)
+    {
+        var candidates = await _candidateRepository.GetByOrganizationIdAsync(organizationId);
+
+        // Başka kurum üstlendiyse adı: "X üstlendi"
+        var reportIds = candidates.Select(candidate => candidate.ReportId).Distinct().ToList();
+        var acceptedBy = (await _candidateRepository.GetByReportIdsAsync(reportIds))
+            .Where(candidate => candidate.Status == CandidateStatus.Accepted)
+            .ToDictionary(candidate => candidate.ReportId, candidate => candidate.OrganizationName);
+
+        return candidates
+            .Select(candidate => MapToResponse(candidate, acceptedBy.GetValueOrDefault(candidate.ReportId)))
+            .ToList();
+    }
+
+    // Üstlenince diğer adaylar kapanır. Başkası üstlendiyse 409; aynı anda iki istek gelirse kısmi unique index ikincisini düşürür
+    public async Task<CandidateResponseDto> AcceptAsync(Guid candidateId, Guid organizationId, string userId)
+    {
+        var candidate = await GetOwnAsync(candidateId, organizationId);
+
+        EnsureProposed(candidate);
+
+        var others = await _candidateRepository.GetOthersForUpdateAsync(candidate.ReportId, candidate.Id);
+        var otherAccepted = others.FirstOrDefault(other => other.Status == CandidateStatus.Accepted);
+
+        if (otherAccepted != null)
+        {
+            throw new InvalidOperationException($"Bu ihbarı {otherAccepted.OrganizationName} üstlendi.");
+        }
+
+        candidate.Status = CandidateStatus.Accepted;
+
+        foreach (var other in others.Where(other => other.Status == CandidateStatus.Proposed))
+        {
+            other.Status = CandidateStatus.Closed;
+        }
+
+        _candidateRepository.AddDecision(new RoutingDecision
+        {
+            CandidateId = candidate.Id,
+            Decision = DecisionType.Accepted,
+            DecidedByUserId = userId
+        });
+
+        try
+        {
+            await _candidateRepository.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            throw new InvalidOperationException("Bu ihbarı başka bir kurum üstlendi.");
+        }
+
+        // shortcut: bildirim başarısız olursa üstlenme geri alınmaz; ihbar "Onay bekleyen"de kalır ve kayda geçer
+        try
+        {
+            await _reportClient.NotifyAcceptedAsync(candidate.ReportId);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            _logger.LogWarning(exception, "İhbar {ReportId} üstlenildi ama ReportService'e bildirilemedi.", candidate.ReportId);
+        }
+
+        return MapToResponse(candidate, candidate.OrganizationName);
+    }
+
+    public async Task<CandidateResponseDto> RejectAsync(Guid candidateId, Guid organizationId, string userId, string reason)
+    {
+        var trimmedReason = reason.Trim();
+
+        if (trimmedReason.Length < MinRejectReasonLength)
+        {
+            throw new ArgumentException($"Ret gerekçesi en az {MinRejectReasonLength} karakter olmalıdır.");
+        }
+
+        var candidate = await GetOwnAsync(candidateId, organizationId);
+
+        EnsureProposed(candidate);
+
+        candidate.Status = CandidateStatus.Rejected;
+
+        _candidateRepository.AddDecision(new RoutingDecision
+        {
+            CandidateId = candidate.Id,
+            Decision = DecisionType.Rejected,
+            RejectReason = trimmedReason,
+            DecidedByUserId = userId
+        });
+
+        await _candidateRepository.SaveChangesAsync();
+
+        return MapToResponse(candidate, null);
+    }
+
+    // Başka kurumun adayı da "bulunamadı" sayılır; varlığı sızmasın
+    private async Task<ReportCandidate> GetOwnAsync(Guid candidateId, Guid organizationId)
+    {
+        var candidate = await _candidateRepository.GetForUpdateAsync(candidateId);
+
+        if (candidate == null || candidate.OrganizationId != organizationId)
+        {
+            throw new KeyNotFoundException("Aday bulunamadı.");
+        }
+
+        return candidate;
+    }
+
+    private static void EnsureProposed(ReportCandidate candidate)
+    {
+        switch (candidate.Status)
+        {
+            case CandidateStatus.Accepted:
+                throw new InvalidOperationException("Bu ihbarı zaten üstlendiniz.");
+            case CandidateStatus.Rejected:
+                throw new InvalidOperationException("Bu ihbarı zaten reddettiniz.");
+            case CandidateStatus.Closed:
+                throw new InvalidOperationException("Bu ihbarı başka bir kurum üstlendi.");
+        }
+    }
+
+    private static CandidateResponseDto MapToResponse(ReportCandidate candidate, string? acceptedByOrganizationName)
+    {
+        return new CandidateResponseDto
+        {
+            Id = candidate.Id,
+            ReportId = candidate.ReportId,
+            DepartmentName = candidate.DepartmentName,
+            Status = candidate.Status.ToString(),
+            ProposedAt = candidate.ProposedAt,
+            AcceptedByOrganizationName = acceptedByOrganizationName
+        };
+    }
+}

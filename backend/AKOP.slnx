@@ -6,4 +6,7 @@
     <Project Path="src/RoutingService/RoutingService.csproj" />
     <Project Path="src/WorkOrderService/WorkOrderService.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RoutingService.Tests/RoutingService.Tests.csproj" />
+  </Folder>
 </Solution>
