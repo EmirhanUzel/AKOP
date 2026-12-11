@@ -8,6 +8,107 @@ enum ReportStatus {
   final String label;
 }
 
+/// [values] içinde adı [raw] olan değer (büyük/küçük harf duyarsız); bulunmazsa null.
+T? _byName<T extends Enum>(List<T> values, Object? raw) =>
+    raw is String ? values.where((v) => v.name.toLowerCase() == raw.toLowerCase()).firstOrNull : null;
+
+enum PriorityLevel {
+  critical('Acil'),
+  high('Yüksek'),
+  medium('Orta'),
+  low('Düşük');
+
+  const PriorityLevel(this.label);
+
+  final String label;
+}
+
+/// Sunucunun hesapladığı öncelik ve her kuralın gerekçesi ("Trafiği engelliyor").
+class ReportPriority {
+  const ReportPriority({required this.level, required this.label, this.reasons = const []});
+
+  final PriorityLevel level;
+  final String label;
+  final List<String> reasons;
+
+  /// Hoşgörülü: alan yoksa ya da seviye tanınmazsa null döner, ekranda öncelik gizlenir.
+  static ReportPriority? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final level = _byName(PriorityLevel.values, j['level']);
+    if (level == null) return null;
+    final label = j['label'];
+    final reasons = j['reasons'];
+    return ReportPriority(
+      level: level,
+      label: label is String && label.isNotEmpty ? label : level.label,
+      reasons: reasons is List ? reasons.whereType<String>().toList() : const [],
+    );
+  }
+}
+
+enum RoutingState {
+  /// Uygun kurum yok ya da il/ilçe bulunamadı.
+  unrouted,
+
+  /// En az bir kurum değerlendiriyor.
+  proposed,
+
+  /// Bir kurum üstlendi ([ReportRouting.acceptedBy]).
+  accepted,
+
+  /// Tüm adaylar reddetti.
+  rejected,
+}
+
+/// İhbarın önerildiği kurum ve o kurumun kararı (Proposed / Accepted / Rejected / Closed).
+class RoutedOrganization {
+  const RoutedOrganization({required this.name, this.departmentName, this.status = ''});
+
+  final String name;
+  final String? departmentName;
+  final String status;
+
+  bool get isProposed => status.toLowerCase() == 'proposed';
+}
+
+/// Kurum yönlendirme ve değerlendirme durumu (RoutingService özeti).
+class ReportRouting {
+  const ReportRouting({required this.state, this.organizations = const [], this.acceptedBy});
+
+  final RoutingState state;
+  final List<RoutedOrganization> organizations;
+
+  /// Üstlenen kurumun adı.
+  final String? acceptedBy;
+
+  /// Hoşgörülü: alan yoksa ya da durum tanınmazsa null döner, ekranda yönlendirme gizlenir.
+  static ReportRouting? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final state = _byName(RoutingState.values, j['state']);
+    if (state == null) return null;
+    final orgs = j['organizations'];
+    final accepted = j['acceptedBy'];
+    return ReportRouting(
+      state: state,
+      organizations: [
+        if (orgs is List)
+          for (final o in orgs.whereType<Map>())
+            if (o['name'] case final String name when name.isNotEmpty)
+              RoutedOrganization(
+                name: name,
+                departmentName: o['departmentName'] is String ? o['departmentName'] as String : null,
+                status: o['status'] is String ? o['status'] as String : '',
+              ),
+      ],
+      acceptedBy: switch (accepted) {
+        final String name when name.isNotEmpty => name,
+        {'name': final String name} => name,
+        _ => null,
+      },
+    );
+  }
+}
+
 /// Yeni ihbarın bağlandığı mevcut ihbar (mükerrer tespiti).
 // shortcut: alan adları tahmin; ReportService'in mükerrer yanıtı netleşince yalnızca fromJson değişir.
 class DuplicateOf {
@@ -43,6 +144,11 @@ class Report {
     this.imageUrls = const [],
     this.answers = const {},
     this.reportCount = 1,
+    this.city,
+    this.district,
+    this.priority,
+    this.routing,
+    this.duplicateOfReportId,
   });
 
   final String id;
@@ -62,4 +168,15 @@ class Report {
 
   /// Bu sorunu bildiren toplam kişi (kullanıcı dahil); benzer ihbarlar tek kayıtta toplanır.
   final int reportCount;
+
+  /// Sunucunun koordinattan bulduğu il/ilçe; bulunamadıysa null.
+  final String? city;
+  final String? district;
+
+  /// Gelmezse (eski ihbar ya da backend hazır değil) ekranda gizlenir.
+  final ReportPriority? priority;
+  final ReportRouting? routing;
+
+  /// Bu ihbar başka bir ihbara bağlandıysa o ana ihbar; süreç ana ihbar üzerinden ilerler.
+  final String? duplicateOfReportId;
 }
