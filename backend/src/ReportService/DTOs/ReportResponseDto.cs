@@ -31,6 +31,9 @@ public class ReportResponseDto
 
     // Bağlı ihbarda ana ihbarın önceliği; durumla aynı mantık
     public PriorityDto? Priority { get; set; }
+
+    // Hangi kuruma yönlendirildi, üstlenen var mı. Bağlı ihbarda ana ihbarınki; RoutingService'e ulaşılamazsa null
+    public RoutingDto? Routing { get; set; }
 }
 
 public class PriorityDto

@@ -16,4 +16,6 @@ public interface IReportRepository
     Task<Dictionary<Guid, int>> CountLinkedAsync(IReadOnlyCollection<Guid> rootReportIds);
     Task<Dictionary<Guid, Report>> GetByIdsAsync(IReadOnlyCollection<Guid> reportIds);
     Task<List<float[]>> GetGroupEmbeddingsAsync(Guid rootReportId);
+    Task<List<Report>> GetRootsWithCityAsync();
+    Task<bool> MarkInProgressAsync(Guid reportId);
 }
