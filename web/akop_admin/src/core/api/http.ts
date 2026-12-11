@@ -1,6 +1,8 @@
 // shortcut: adresler Vite proxy önekleri; servisler yayına çıkınca gerçek adres/gateway ile değişir
 export const IDENTITY_API = '/identity/api'
 export const INSTITUTION_API = '/institution/api'
+export const REPORT_API = '/report/api'
+export const ROUTING_API = '/routing/api'
 
 export class ApiError extends Error {
   status: number

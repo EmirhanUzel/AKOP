@@ -1,35 +1,42 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../core/api/http'
 import PoolPage from './PoolPage'
-import { relativeTime } from './pool'
+import { acceptCandidate, decisionError, mergePool, relativeTime, sortByPriority, type Candidate, type PoolItem } from './pool'
+
+// Üstlen isteği testte 409 döndürülebilsin diye sarılır; varsayılan davranış aynı
+vi.mock('./pool', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./pool')>()
+  return { ...actual, acceptCandidate: vi.fn(actual.acceptCandidate) }
+})
 
 const items = () => within(screen.getByRole('list')).getAllByRole('button').map((b) => b.querySelector('.pool-item-title')!.textContent)
 
 describe('ihbar havuzu', () => {
-  it('kurumla ilgili yeni ihbarlar için bildirim gösterir, Göster yalnızca onları listeler', async () => {
-    render(<PoolPage />)
-    expect((await screen.findByRole('status')).textContent).toContain('2 yeni ihbar')
-    expect(items()).toHaveLength(5)
+  it('kuruma yönlendirilen yeni ihbar için bildirim gösterir, Göster yalnızca yönlendirilenleri listeler', async () => {
+    render(<PoolPage token="t" />)
+    expect((await screen.findByRole('status')).textContent).toContain('1 yeni ihbar')
+    expect(items()).toHaveLength(6)
 
     fireEvent.click(screen.getByRole('button', { name: 'Göster' }))
-    expect(items()).toEqual(['Okul önünde derin çukur', 'Sokak lambası yanmıyor', 'Konteyner taşmış'])
+    expect(items()).toEqual(['Okul önünde derin çukur', 'Konteyner taşmış', 'Asfaltta geniş çatlak'])
     expect((screen.getByLabelText('Yalnızca kurumumla ilgili olabilecekler') as HTMLInputElement).checked).toBe(true)
   })
 
   it('ihbar açılınca ayrıntısı görünür ve bildirimden düşer', async () => {
-    render(<PoolPage />)
+    render(<PoolPage token="t" />)
     fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
     const detail = screen.getByRole('region', { name: 'Okul önünde derin çukur' })
     expect(detail.textContent).toContain('Yol hasarı · Çukur')
-    expect(detail.textContent).toContain('Neden size gösteriliyor: Çankaya ilçesinde, yol hasarı')
-    expect(screen.getByRole('status').textContent).toContain('1 yeni ihbar')
+    expect(detail.textContent).toContain('Neden size gösteriliyor: Fen İşleri Müdürlüğü birimine yönlendirildi · Çankaya · Yol hasarı')
+    expect(screen.queryByText(/yeni ihbar/)).toBeNull()
 
     fireEvent.click(within(detail).getByRole('button', { name: 'Kapat' }))
     expect(screen.queryByRole('region', { name: 'Okul önünde derin çukur' })).toBeNull()
   })
 
   it('benzer ihbar rozeti gösterir, ayrıntıda benzer ihbarları listeler', async () => {
-    render(<PoolPage />)
+    render(<PoolPage token="t" />)
     expect((await screen.findByRole('button', { name: /Okul önünde derin çukur/ })).textContent).toContain('+2 benzer ihbar')
     expect(screen.getByRole('button', { name: /Sokak lambası/ }).textContent).not.toContain('benzer ihbar')
 
@@ -41,14 +48,114 @@ describe('ihbar havuzu', () => {
   })
 
   it('kategori, durum ve arama birlikte süzer', async () => {
-    render(<PoolPage />)
+    render(<PoolPage token="t" />)
     await screen.findByRole('list')
     fireEvent.change(screen.getByLabelText('Durum'), { target: { value: 'Pending' } })
-    expect(items()).toEqual(['Okul önünde derin çukur', 'Sokak lambası yanmıyor', 'Boru patlağı'])
+    expect(items()).toEqual(['Boru patlağı', 'Okul önünde derin çukur', 'Sokak lambası yanmıyor'])
     fireEvent.change(screen.getByLabelText('Kategori'), { target: { value: 'WATER_LEAK' } })
     expect(items()).toEqual(['Boru patlağı'])
     fireEvent.change(screen.getByLabelText('İhbarlarda ara'), { target: { value: 'çukur' } })
     expect(screen.getByText('Bu filtrelere uyan ihbar yok.')).toBeTruthy()
+  })
+
+  it('varsayılan sıra önceliğe göre, öncelik filtresi süzer', async () => {
+    render(<PoolPage token="t" />)
+    await screen.findByRole('list')
+    expect(items()).toEqual([
+      'Boru patlağı',
+      'Okul önünde derin çukur',
+      'Trafik ışığı arızalı',
+      'Sokak lambası yanmıyor',
+      'Konteyner taşmış',
+      'Asfaltta geniş çatlak',
+    ])
+    expect(screen.getByRole('button', { name: /Boru patlağı/ }).querySelector('.pool-priority-Critical')?.textContent).toBe('Acil')
+
+    fireEvent.change(screen.getByLabelText('Öncelik'), { target: { value: 'Critical' } })
+    expect(items()).toEqual(['Boru patlağı'])
+  })
+
+  it('ayrıntıda öncelik gerekçeleri ve yönlendirilen birim görünür', async () => {
+    render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
+    const detail = screen.getByRole('region', { name: 'Okul önünde derin çukur' })
+    expect(detail.textContent).toContain('Neden bu öncelik?')
+    expect(within(detail).getAllByRole('listitem').map((li) => li.textContent)).toContain('Trafiği engelliyor')
+    expect(detail.textContent).toContain('45 / 100')
+    expect(detail.textContent).toContain('Yönlendirilen birimFen İşleri Müdürlüğü')
+  })
+
+  it('Üstlen ihbarı devam edene çevirir', async () => {
+    render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }))
+    expect((await screen.findByRole('status')).textContent).toBe('Kurumunuz bu ihbarı üstlendi.')
+    expect(screen.getByRole('region', { name: 'Okul önünde derin çukur' }).textContent).toContain('DurumDevam eden')
+  })
+
+  it('ret gerekçesi en az 10 karakter olmadan gönderilemez', async () => {
+    render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reddet…' }))
+    const send = screen.getByRole('button', { name: 'Reddet' }) as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Ret gerekçesi'), { target: { value: '   kısa    ' } })
+    expect(send.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Ret gerekçesi'), { target: { value: 'Bölge kurumumuzun sorumluluğunda değil' } })
+    expect(send.disabled).toBe(false)
+
+    fireEvent.click(send)
+    expect((await screen.findByRole('status')).textContent).toBe('Bu ihbarı reddettiniz.')
+  })
+
+  it('başka kurum önce üstlendiyse (409) uyarı gösterir', async () => {
+    vi.mocked(acceptCandidate).mockRejectedValueOnce(new ApiError(409, 'Conflict'))
+    render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Bu ihbarı başka bir kurum üstlendi.')
+    expect(screen.getByRole('button', { name: 'Üstlen' })).toBeTruthy()
+  })
+
+  it('başka kurumun üstlendiği ihbarda kurumun adı yazar, karar düğmesi yok', async () => {
+    render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Asfaltta geniş çatlak/ }))
+    expect(screen.getByText('Ankara Büyükşehir Belediyesi üstlendi.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Üstlen' })).toBeNull()
+  })
+
+  it('karar hatası mesajı', () => {
+    expect(decisionError(new ApiError(409, 'Conflict'))).toBe('Bu ihbarı başka bir kurum üstlendi.')
+    expect(decisionError(new ApiError(400, 'Gerekçe en az 10 karakter olmalı.'))).toBe('Gerekçe en az 10 karakter olmalı.')
+  })
+
+  it('havuz ve adaylar reportId ile birleşir; aday olmayan ihbar ilgili sayılmaz', () => {
+    const item = (id: string, score: number, district: string | null): PoolItem => ({
+      id, title: null, description: '', categoryCode: 'ROAD_DAMAGE', subcategoryCode: 'POTHOLE',
+      city: 'Ankara', district, locationDescription: null, status: 'Pending', createdAt: '2026-12-10T10:00:00Z',
+      imageUrls: [], priority: { score, level: 'Low', label: 'Düşük', reasons: [] }, duplicateCount: 0, similarReports: [],
+    })
+    const candidate: Candidate = {
+      id: 'c1', reportId: 'a', departmentName: 'Fen İşleri Müdürlüğü', status: 'Proposed', proposedAt: '', acceptedByOrganizationName: null,
+    }
+    const categories = [{ code: 'ROAD_DAMAGE', name: 'Yol hasarı', subcategories: [{ code: 'POTHOLE', name: 'Çukur' }] }]
+
+    const [b, a] = mergePool([item('a', 10, 'Çankaya'), item('b', 50, null)], [candidate], categories)
+    expect(b).toMatchObject({ id: 'b', relevant: false, relevanceReason: null, candidate: null, title: 'Yol hasarı' })
+    expect(a).toMatchObject({
+      id: 'a',
+      relevant: true,
+      relevanceReason: 'Fen İşleri Müdürlüğü birimine yönlendirildi · Çankaya · Yol hasarı',
+      subcategoryName: 'Çukur',
+      candidate,
+    })
+  })
+
+  it('öncelik sıralaması: yüksek puan önce, eşitlikte yeni ihbar önce', () => {
+    const r = (id: string, score: number, createdAt: string) => ({ id, createdAt, priority: { score, level: 'Low' as const, label: '', reasons: [] } })
+    const sorted = sortByPriority([r('eski', 40, '2026-12-01'), r('dusuk', 5, '2026-12-09'), r('yeni', 40, '2026-12-08')])
+    expect(sorted.map((x) => x.id)).toEqual(['yeni', 'eski', 'dusuk'])
   })
 
   it('göreli zaman', () => {

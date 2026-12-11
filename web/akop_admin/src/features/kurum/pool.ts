@@ -1,4 +1,49 @@
+import { ApiError, REPORT_API, request, ROUTING_API } from '../../core/api/http'
+
 export type PoolStatus = 'Pending' | 'InProgress' | 'Resolved'
+
+export type PriorityLevel = 'Critical' | 'High' | 'Medium' | 'Low'
+
+/** ReportService'in açıklanabilir öncelik puanı (0-100) ve her kuralın gerekçe metni. */
+export type Priority = {
+  score: number
+  level: PriorityLevel
+  label: string
+  reasons: string[]
+}
+
+export type CandidateStatus = 'Proposed' | 'Accepted' | 'Rejected' | 'Closed'
+
+/** RoutingService: ihbarın bu kuruma önerilmesi (GET /api/Candidates/mine). */
+export type Candidate = {
+  id: string
+  reportId: string
+  departmentName: string
+  status: CandidateStatus
+  proposedAt: string
+  /** Başka kurum üstlendiyse (status Closed) onun adı. */
+  acceptedByOrganizationName: string | null
+}
+
+/** GET /api/Reports/pool listesinin bir elemanı (ortak sözleşme C2). */
+export type PoolItem = {
+  id: string
+  title: string | null
+  description: string
+  categoryCode: string
+  subcategoryCode: string | null
+  city: string
+  district: string | null
+  locationDescription: string | null
+  status: PoolStatus
+  createdAt: string
+  imageUrls: string[]
+  priority: Priority
+  duplicateCount: number
+  similarReports: SimilarReport[]
+}
+
+export type Category = { code: string; name: string; subcategories?: { code: string; name: string }[] }
 
 /** Aynı soruna ait olabileceği tespit edilen yakın ihbar. */
 export type SimilarReport = {
@@ -32,6 +77,9 @@ export type PoolReport = {
   /** Bu ihbara bağlanan benzer ihbar sayısı. */
   duplicateCount: number
   similarReports: SimilarReport[]
+  priority: Priority
+  /** Bu kurumun bu ihbardaki adaylığı; kuruma önerilmediyse null. */
+  candidate: Candidate | null
 }
 
 export const STATUS_LABEL: Record<PoolStatus, string> = {
@@ -40,10 +88,19 @@ export const STATUS_LABEL: Record<PoolStatus, string> = {
   Resolved: 'Çözülen',
 }
 
+export const PRIORITY_LABEL: Record<PriorityLevel, string> = {
+  Critical: 'Acil',
+  High: 'Yüksek',
+  Medium: 'Orta',
+  Low: 'Düşük',
+}
+
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
 
-// shortcut: ReportService'te kurumlara açık havuz ve mükerrer (duplicateCount/similarReports) uç noktası yok; arayüz bu örnek veriyle çalışır.
-// Uç nokta gelince fetchPool içi `request<PoolReport[]>(...)` olur, ekran değişmez.
+const priority = (score: number, level: PriorityLevel, reasons: string[]): Priority => ({ score, level, label: PRIORITY_LABEL[level], reasons })
+
+// shortcut: Reports/pool ve Candidates/mine uçları henüz yok; arayüz bu örnek veriyle çalışır (örnek kurum: Çankaya Belediyesi).
+// Uçlar gelince POOL_IS_SAMPLE false olur ve bu dizi silinir; fetchPool gerçek isteklere geçer, ekran değişmez.
 const SAMPLE: PoolReport[] = [
   {
     id: 'r-101',
@@ -59,12 +116,14 @@ const SAMPLE: PoolReport[] = [
     status: 'Pending',
     imageUrls: [],
     relevant: true,
-    relevanceReason: 'Çankaya ilçesinde, yol hasarı',
+    relevanceReason: 'Fen İşleri Müdürlüğü birimine yönlendirildi · Çankaya · Yol hasarı',
     duplicateCount: 2,
     similarReports: [
       { id: 'r-201', title: 'Okul girişinde çukur var', status: 'Pending', createdAt: hoursAgo(2), distanceMeters: 8, similarity: 0.93 },
       { id: 'r-202', title: 'Atatürk Blv. yol çökmesi', status: 'Pending', createdAt: hoursAgo(4), distanceMeters: 35, similarity: 0.81 },
     ],
+    priority: priority(45, 'High', ['Trafiği engelliyor', 'Büyük hasar', '3 kişi bildirdi']),
+    candidate: { id: 'c-101', reportId: 'r-101', departmentName: 'Fen İşleri Müdürlüğü', status: 'Proposed', proposedAt: hoursAgo(1), acceptedByOrganizationName: null },
   },
   {
     id: 'r-102',
@@ -79,10 +138,12 @@ const SAMPLE: PoolReport[] = [
     createdAt: hoursAgo(5),
     status: 'Pending',
     imageUrls: [],
-    relevant: true,
-    relevanceReason: 'Çankaya ilçesinde, aydınlatma',
+    relevant: false,
+    relevanceReason: null,
     duplicateCount: 0,
     similarReports: [],
+    priority: priority(22, 'Medium', ['Oyun alanını etkiliyor', '2-5 lamba yanmıyor', 'Birkaç gündür sürüyor']),
+    candidate: null,
   },
   {
     id: 'r-103',
@@ -98,9 +159,11 @@ const SAMPLE: PoolReport[] = [
     status: 'InProgress',
     imageUrls: [],
     relevant: true,
-    relevanceReason: 'Çankaya ilçesinde, temizlik',
+    relevanceReason: 'Temizlik İşleri Müdürlüğü birimine yönlendirildi · Çankaya · Çöp ve temizlik',
     duplicateCount: 0,
     similarReports: [],
+    priority: priority(11, 'Low', ['Kötü koku var', 'Birkaç gündür sürüyor', '1 gündür açık']),
+    candidate: { id: 'c-103', reportId: 'r-103', departmentName: 'Temizlik İşleri Müdürlüğü', status: 'Accepted', proposedAt: hoursAgo(26), acceptedByOrganizationName: 'Çankaya Belediyesi' },
   },
   {
     id: 'r-104',
@@ -121,6 +184,8 @@ const SAMPLE: PoolReport[] = [
     similarReports: [
       { id: 'r-203', title: 'Kaldırımda su akıyor', status: 'InProgress', createdAt: hoursAgo(6), distanceMeters: 12, similarity: 0.88 },
     ],
+    priority: priority(70, 'Critical', ['Güvenlik riski', 'Yaya yolunu engelliyor', 'Su akmaya devam ediyor', 'Birkaç gündür sürüyor', '2 kişi bildirdi']),
+    candidate: null,
   },
   {
     id: 'r-105',
@@ -139,13 +204,105 @@ const SAMPLE: PoolReport[] = [
     relevanceReason: null,
     duplicateCount: 0,
     similarReports: [],
+    priority: priority(30, 'Medium', ['Güvenlik riski']),
+    candidate: null,
+  },
+  {
+    id: 'r-106',
+    title: 'Asfaltta geniş çatlak',
+    description: 'Ana caddede şerit boyunca uzanan çatlak giderek büyüyor.',
+    categoryCode: 'ROAD_DAMAGE',
+    categoryName: 'Yol hasarı',
+    subcategoryName: 'Çatlak veya kırık asfalt',
+    city: 'Ankara',
+    district: 'Çankaya',
+    locationText: 'Eskişehir Yolu, 3. km',
+    createdAt: hoursAgo(72),
+    status: 'InProgress',
+    imageUrls: [],
+    relevant: true,
+    relevanceReason: 'Fen İşleri Müdürlüğü birimine yönlendirildi · Çankaya · Yol hasarı',
+    duplicateCount: 0,
+    similarReports: [],
+    priority: priority(10, 'Low', ['Orta boyutta hasar', '3 gündür açık']),
+    candidate: { id: 'c-106', reportId: 'r-106', departmentName: 'Fen İşleri Müdürlüğü', status: 'Closed', proposedAt: hoursAgo(72), acceptedByOrganizationName: 'Ankara Büyükşehir Belediyesi' },
   },
 ]
 
 export const POOL_IS_SAMPLE = true
 
-export async function fetchPool(): Promise<PoolReport[]> {
-  return SAMPLE
+/** Önceliğe göre sıralar: yüksek puan önce, eşitlikte yeni ihbar önce. */
+export function sortByPriority<T extends { priority: Priority; createdAt: string }>(list: T[]): T[] {
+  return [...list].sort((a, b) => b.priority.score - a.priority.score || b.createdAt.localeCompare(a.createdAt))
+}
+
+/**
+ * Havuz ihbarlarını kurumun adaylıklarıyla reportId üzerinden birleştirir.
+ * Aday olmayan ihbar relevant: false olur; aday olan ihbarın gerekçesi birim · ilçe · kategori.
+ */
+export function mergePool(items: PoolItem[], candidates: Candidate[], categories: Category[]): PoolReport[] {
+  const byReport = new Map(candidates.map((c) => [c.reportId, c]))
+  return sortByPriority(
+    items.map((r) => {
+      const category = categories.find((c) => c.code === r.categoryCode)
+      const categoryName = category?.name ?? r.categoryCode
+      const candidate = byReport.get(r.id) ?? null
+      return {
+        id: r.id,
+        title: r.title || categoryName,
+        description: r.description,
+        categoryCode: r.categoryCode,
+        categoryName,
+        subcategoryName: category?.subcategories?.find((s) => s.code === r.subcategoryCode)?.name ?? null,
+        city: r.city,
+        district: r.district,
+        locationText: r.locationDescription ?? '',
+        createdAt: r.createdAt,
+        status: r.status,
+        imageUrls: r.imageUrls,
+        relevant: candidate !== null,
+        relevanceReason: candidate
+          ? [`${candidate.departmentName} birimine yönlendirildi`, r.district ?? r.city, categoryName].join(' · ')
+          : null,
+        duplicateCount: r.duplicateCount,
+        similarReports: r.similarReports ?? [],
+        priority: r.priority,
+        candidate,
+      }
+    }),
+  )
+}
+
+export async function fetchPool(token: string): Promise<PoolReport[]> {
+  if (POOL_IS_SAMPLE) return sortByPriority(SAMPLE)
+  const [items, candidates, categories] = await Promise.all([
+    request<PoolItem[]>(`${REPORT_API}/Reports/pool`, {}, token),
+    request<Candidate[]>(`${ROUTING_API}/Candidates/mine`, {}, token),
+    fetchCategories(token),
+  ])
+  return mergePool(items, candidates, categories)
+}
+
+export const fetchCategories = (token: string) => request<Category[]>(`${REPORT_API}/Reports/categories`, {}, token)
+
+export const REJECT_MIN_LENGTH = 10
+
+/** Üstlen. Başka kurum önce üstlendiyse sunucu 409 döner ([decisionError]). */
+export async function acceptCandidate(token: string, candidateId: string): Promise<void> {
+  if (POOL_IS_SAMPLE) return
+  await request(`${ROUTING_API}/Candidates/${candidateId}/accept`, { method: 'POST' }, token)
+}
+
+/** Reddet. Gerekçe zorunlu, en az [REJECT_MIN_LENGTH] karakter. */
+export async function rejectCandidate(token: string, candidateId: string, reason: string): Promise<void> {
+  if (POOL_IS_SAMPLE) return
+  await request(`${ROUTING_API}/Candidates/${candidateId}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }, token)
+}
+
+/** Üstlen/Reddet hatası için kullanıcıya gösterilecek cümle. */
+export function decisionError(err: unknown): string {
+  if (err instanceof ApiError && err.status === 409) return 'Bu ihbarı başka bir kurum üstlendi.'
+  return err instanceof Error ? err.message : 'İşlem tamamlanamadı.'
 }
 
 /** "Az önce", "5 dk önce", "3 saat önce", "2 gün önce" (mobil uygulamadaki ile aynı). */

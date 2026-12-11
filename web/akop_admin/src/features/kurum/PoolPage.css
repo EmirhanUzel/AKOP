@@ -47,7 +47,7 @@
 
 .pool-filters {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
   gap: 10px;
   margin-bottom: 16px;
 }
@@ -262,4 +262,78 @@
   font-size: 13px;
   font-weight: 600;
   color: #1E40AF;
+}
+
+.pool-priority {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 6px;
+}
+
+.pool-priority-Critical {
+  color: #fff;
+  background-color: var(--color-error);
+}
+
+.pool-priority-High {
+  color: #fff;
+  /* koyu turuncu: beyaz yazıyla okunur kontrast (accent ile değil) */
+  background-color: #C2410C;
+}
+
+.pool-priority-Medium {
+  color: #92400E;
+  background-color: #FEF3C7;
+}
+
+.pool-priority-Low {
+  color: var(--color-secondary);
+  background-color: #F1F5F9;
+}
+
+.pool-why {
+  margin: 0 0 16px;
+}
+
+.pool-why h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.pool-score {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-secondary);
+}
+
+.pool-why ul {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+.pool-decide {
+  margin: 0 0 16px;
+}
+
+.pool-decide .org-field textarea {
+  min-height: 72px;
+}
+
+.pool-decision {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  font-size: 14px;
+  background-color: #F1F5F9;
+  border-radius: 8px;
+}
+
+.pool-decision-ok {
+  color: #166534;
+  background-color: #DCFCE7;
 }
