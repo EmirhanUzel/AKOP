@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using ReportService.Classification;
 using ReportService.Constants;
 using ReportService.Data;
+using ReportService.Geocoding;
 using ReportService.ModelBinding;
 
 using ReportService.Repositories;
@@ -48,6 +49,14 @@ builder.Services.AddSingleton<IFileStorage, DiskFileStorage>();
 // Fotoğraftan kategori önerisi (ONNX modeli bir kez yüklenir, tüm isteklerde paylaşılır)
 builder.Services.AddSingleton<ICategoryClassifier, OnnxCategoryClassifier>();
 builder.Services.AddScoped<ICategorySuggestionService, CategorySuggestionService>();
+
+// Koordinattan il/ilçe (Nominatim). Kullanım şartı: tanımlayıcı User-Agent, saniyede en çok 1 istek
+builder.Services.AddHttpClient<IReverseGeocoder, NominatimReverseGeocoder>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Geocoding:BaseUrl"] ?? "https://nominatim.openstreetmap.org/");
+    client.Timeout = TimeSpan.FromSeconds(3);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("AKOP-backend");
+});
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT anahtarı bulunamadı.");

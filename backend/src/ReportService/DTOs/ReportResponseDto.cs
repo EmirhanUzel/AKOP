@@ -11,6 +11,10 @@ public class ReportResponseDto
     public double Longitude { get; set; }
     public string? LocationDescription { get; set; }
 
+    // Örnek: "Ankara", "Çankaya"; bulunamadıysa null
+    public string? City { get; set; }
+    public string? District { get; set; }
+
     // Soru kodu → seçenek kodu; metinler kategori listesindeki sorulardan bulunur
     public Dictionary<string, string> Answers { get; set; } = new();
     public string Status { get; set; } = "";
