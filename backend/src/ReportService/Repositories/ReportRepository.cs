@@ -77,13 +77,13 @@ public class ReportRepository : IReportRepository
             .ToDictionaryAsync(group => group.RootId, group => group.Count);
     }
 
-    // Yalnızca durum alanı; başka vatandaşların ihbar içeriği okunmaz
-    public async Task<Dictionary<Guid, ReportStatus>> GetStatusesAsync(IReadOnlyCollection<Guid> reportIds)
+    // Fotoğrafsız; sahiplik kontrolü yapmaz, yalnızca sunucu içi hesaplar (durum, öncelik) için
+    public async Task<Dictionary<Guid, Report>> GetByIdsAsync(IReadOnlyCollection<Guid> reportIds)
     {
         return await _reportDbContext.Reports
+            .AsNoTracking()
             .Where(report => reportIds.Contains(report.Id))
-            .Select(report => new { report.Id, report.Status })
-            .ToDictionaryAsync(report => report.Id, report => report.Status);
+            .ToDictionaryAsync(report => report.Id);
     }
 
     // Ana ihbarın ve ona bağlı ihbarların fotoğraf vektörleri; aynı sorunun farklı açılardan fotoğrafları da karşılaştırılır

@@ -7,6 +7,7 @@ using ReportService.Constants;
 using ReportService.Repositories;
 using ReportService.Models;
 using ReportService.DTOs;
+using ReportService.Priority;
 using ReportService.Storage;
 
 namespace ReportService.Services;
@@ -137,6 +138,7 @@ public class ReportService : IReportService
         }
 
         var response = MapToResponse(report);
+        response.Priority = ToPriorityDto(PriorityCalculator.Calculate(report, 1, DateTime.UtcNow));
 
         if (duplicate != null)
         {
@@ -150,6 +152,7 @@ public class ReportService : IReportService
             };
             response.ReportCount = response.DuplicateOf.ReportCount;
             response.Status = DisplayedStatus(report.Status, duplicate.Root.Status).ToString();
+            response.Priority = ToPriorityDto(PriorityCalculator.Calculate(duplicate.Root, response.ReportCount, DateTime.UtcNow));
         }
 
         return response;
@@ -411,7 +414,8 @@ public class ReportService : IReportService
         return (await MapWithGroupAsync(new List<Report> { report })).Single();
     }
 
-    // Benzer ihbar grubu: kaç kişinin bildirdiği ve bağlı ihbarda ana ihbarın durumu. Yalnızca sayı ve durum okunur
+    // Benzer ihbar grubu: kaç kişinin bildirdiği, bağlı ihbarda ana ihbarın durumu ve önceliği.
+    // Ana ihbar başka bir vatandaşın olabilir; ondan yalnızca durum ve hesaplanan öncelik döner, içeriği dönmez
     private async Task<List<ReportResponseDto>> MapWithGroupAsync(List<Report> reports)
     {
         var rootIds = reports
@@ -419,28 +423,44 @@ public class ReportService : IReportService
             .Distinct()
             .ToList();
         var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
-        var rootStatuses = await _reportRepository.GetStatusesAsync(reports
+        var roots = await _reportRepository.GetByIdsAsync(reports
             .Where(report => report.DuplicateOfReportId != null)
             .Select(report => report.DuplicateOfReportId!.Value)
             .Distinct()
             .ToList());
+        var now = DateTime.UtcNow;
 
         return reports
             .Select(report =>
             {
                 var response = MapToResponse(report);
                 var rootId = report.DuplicateOfReportId ?? report.Id;
+                var root = report;
 
                 response.ReportCount = linkedCounts.GetValueOrDefault(rootId) + 1;
 
-                if (report.DuplicateOfReportId != null && rootStatuses.TryGetValue(rootId, out var rootStatus))
+                if (report.DuplicateOfReportId != null && roots.TryGetValue(rootId, out var linkedRoot))
                 {
-                    response.Status = DisplayedStatus(report.Status, rootStatus).ToString();
+                    root = linkedRoot;
+                    response.Status = DisplayedStatus(report.Status, root.Status).ToString();
                 }
+
+                response.Priority = ToPriorityDto(PriorityCalculator.Calculate(root, response.ReportCount, now));
 
                 return response;
             })
             .ToList();
+    }
+
+    private static PriorityDto ToPriorityDto(PriorityResult priority)
+    {
+        return new PriorityDto
+        {
+            Score = priority.Score,
+            Level = priority.Level.ToString(),
+            Label = priority.Label,
+            Reasons = priority.Reasons.ToList()
+        };
     }
 
     // Bağlı ihbar ana ihbarın durumunu gösterir; "Çözüldü" hariç: o, kurum bağlı ihbarı da onaylayınca kendi durumuna yazılır

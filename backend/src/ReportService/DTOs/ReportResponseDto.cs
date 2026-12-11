@@ -24,6 +24,23 @@ public class ReportResponseDto
 
     // Yalnızca oluşturma yanıtında: ihbar mevcut bir ihbara bağlandıysa o ihbar
     public DuplicateOfDto? DuplicateOf { get; set; }
+
+    // Bağlı ihbarda ana ihbarın önceliği; durumla aynı mantık
+    public PriorityDto? Priority { get; set; }
+}
+
+public class PriorityDto
+{
+    public int Score { get; set; }
+
+    // Critical, High, Medium, Low
+    public string Level { get; set; } = "";
+
+    // Acil, Yüksek, Orta, Düşük
+    public string Label { get; set; } = "";
+
+    // Örnek: ["Trafiği engelliyor", "Büyük hasar", "3 kişi bildirdi"]
+    public List<string> Reasons { get; set; } = new();
 }
 
 // Başka bir vatandaşın ihbarı olabilir: onun yazdığı başlık, açıklama ve adres tarifi dönmez
