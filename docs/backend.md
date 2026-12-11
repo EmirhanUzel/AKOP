@@ -1,0 +1,203 @@
+# AKOP Backend: yerel kurulum ve demo
+
+Bu belge backend'i sıfırdan yerelde çalıştırmayı, demo verisini yüklemeyi ve
+haftalık demoda gösterilen uçtan uca akışı anlatır.
+
+## 1. Servisler
+
+| Servis | Port | Veritabanı | Görev |
+|---|---|---|---|
+| IdentityService | 5101 | IdentityDb | Hesaplar, giriş, roller (JWT) |
+| InstitutionService | 5102 | InstitutionDb | Kurumlar, birimler, sorumlu kurum eşleşmesi |
+| ReportService | 5103 | ReportDb (PostGIS) | İhbarlar, fotoğraflar, öncelik, il/ilçe, kurum havuzu |
+| RoutingService | 5104 | RoutingDb | İhbarın kurumlara önerilmesi, üstlenme ve ret |
+| WorkOrderService | 5105 | — | Henüz boş iskelet |
+
+Servisler birbirinin veritabanına erişmez; HTTP ile konuşur.
+
+## 2. Gereksinimler
+
+- .NET SDK 10 ve `dotnet-ef` aracı: `dotnet tool install --global dotnet-ef`
+- PostgreSQL 16 veya üstü, **PostGIS eklentisiyle** (ReportService konum sorguları için).
+  Docker kullanılıyorsa `postgis/postgis:17-3.5` imajı yeterli.
+- Python 3 (yalnızca demo verisi script'i için)
+
+## 3. Veritabanları
+
+Her servis için ayrı bir veritabanı oluşturulur, örneğin:
+
+```sql
+CREATE DATABASE akop_identity;
+CREATE DATABASE akop_institution;
+CREATE DATABASE akop_report;
+CREATE DATABASE akop_routing;
+```
+
+ReportService'in veritabanında PostGIS açık olmalı (migration da açmaya çalışır,
+ama kullanıcının yetkisi yoksa elle açılır):
+
+```sql
+\c akop_report
+CREATE EXTENSION IF NOT EXISTS postgis;
+```
+
+## 4. Gizli ayarlar (user-secrets)
+
+Bağlantı dizeleri ve anahtarlar repoya girmez; her serviste `dotnet user-secrets`
+ile girilir. Komutlar ilgili servisin klasöründe çalıştırılır
+(ör. `backend/src/ReportService`).
+
+| Anahtar | Identity | Institution | Report | Routing |
+|---|---|---|---|---|
+| `ConnectionStrings:IdentityDb` | ✓ | | | |
+| `ConnectionStrings:InstitutionDb` | | ✓ | | |
+| `ConnectionStrings:ReportDb` | | | ✓ | |
+| `ConnectionStrings:RoutingDb` | | | | ✓ |
+| `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience` | ✓ | ✓ | ✓ | ✓ |
+| `ServiceAuth:Key` | | ✓ | ✓ | ✓ |
+
+- **JWT değerleri dört serviste aynı olmalı.** Token'ı IdentityService üretir,
+  diğerleri aynı anahtarla doğrular.
+- **`ServiceAuth:Key` üç serviste aynı olmalı.** Servisler arası uçlar
+  (`/internal/*` ve `responsible`) bu anahtarı `X-Service-Key` başlığında ister.
+  Vatandaşın ya da kurumun JWT'si bu uçları açmaz. Anahtar yoksa bu uçlar 503 döner.
+  Rastgele bir değer yeterli, ör. `openssl rand -base64 32`.
+
+Örnek:
+
+```bash
+cd backend/src/RoutingService
+dotnet user-secrets set "ConnectionStrings:RoutingDb" "Host=localhost;Port=5432;Database=akop_routing;Username=...;Password=..."
+dotnet user-secrets set "Jwt:Key" "<diğer servislerle aynı>"
+dotnet user-secrets set "Jwt:Issuer" "<diğer servislerle aynı>"
+dotnet user-secrets set "Jwt:Audience" "<diğer servislerle aynı>"
+dotnet user-secrets set "ServiceAuth:Key" "<Institution ve Report ile aynı>"
+```
+
+Servis adresleri (`ServiceUrls`) `appsettings.json` içinde, varsayılanı localhost portları.
+
+## 5. Migration'lar
+
+Her servisin klasöründe:
+
+```bash
+dotnet ef database update
+```
+
+Sıra önemli değil; servisler arası yabancı anahtar yok.
+
+## 6. Yapay zekâ model dosyaları
+
+Kategori önerisi ve benzer ihbar tespitindeki fotoğraf benzerliği için
+`ai/models/akop_category.onnx` ve `akop_category.json` gerekir. Dosyalar büyük
+olduğu için repoda değil, README'deki Drive klasöründe. İkisi birlikte
+`ai/models/` altına kopyalanır.
+
+Model dosyası yoksa ReportService yine çalışır: kategori önerisi verilmez,
+benzer ihbar tespiti yalnızca konuma bakar.
+
+## 7. Çalıştırma
+
+Her servis ayrı terminalde, `backend/` klasöründen:
+
+```bash
+dotnet run --project src/IdentityService --launch-profile http
+dotnet run --project src/InstitutionService --launch-profile http
+dotnet run --project src/ReportService --launch-profile http
+dotnet run --project src/RoutingService --launch-profile http
+```
+
+Testler:
+
+```bash
+dotnet test AKOP.slnx
+```
+
+## 8. Demo verisi
+
+`backend/scripts/seed_demo.py`, Identity ve Institution çalışırken API üzerinden
+şunları oluşturur:
+
+| Kurum | İl / İlçe | Birimler | OrgManager |
+|---|---|---|---|
+| Çankaya Belediyesi | Ankara / Çankaya | Fen İşleri Müdürlüğü (ROAD_DAMAGE, SIDEWALK), Temizlik İşleri Müdürlüğü (WASTE) | cankaya.yonetici@akop.test |
+| Ankara Büyükşehir Belediyesi | Ankara / il geneli | Yol Bakım Dairesi (ROAD_DAMAGE) | buyuksehir.yonetici@akop.test |
+| ASKİ | Ankara / il geneli | Şebeke Dairesi (WATER_LEAK) | aski.yonetici@akop.test |
+
+```bash
+AKOP_ADMIN_EMAIL=<SystemAdmin e-postası> \
+AKOP_ADMIN_PASSWORD=<SystemAdmin parolası> \
+AKOP_DEMO_PASSWORD=<yönetici hesaplarının ortak parolası> \
+python3 backend/scripts/seed_demo.py
+```
+
+- Tekrar çalıştırılabilir; var olan kurum, hesap ve birimi atlar.
+- Parolalar ortam değişkeninden okunur, repoya yazılmaz.
+- Kurumu güncelleyen bir uç olmadığı için, var olan bir kurumun ilçesi yanlışsa
+  script bunu uyarı olarak yazar. Düzeltmek için (pgAdmin'de, InstitutionDb'de):
+
+  ```sql
+  UPDATE "Organizations" SET "District" = 'Çankaya' WHERE "Id" = '<uyarıdaki kurum id>';
+  ```
+
+- Aynı ildeki başka kurumların da aynı kategoride birimi varsa ihbar onlara da
+  önerilir. Demodan önce deneme amaçlı açılmış kurumların birimleri silinmeli.
+
+## 9. Uçtan uca akış
+
+1. Vatandaş mobilden Çankaya'da (ör. Kızılay) "büyük çukur, trafiği engelliyor"
+   ihbarı gönderir.
+2. ReportService:
+   - koordinattan il/ilçeyi bulur (Nominatim): Ankara / Çankaya,
+   - benzer açık ihbar varsa ihbarı ona bağlar; yoksa RoutingService'e gönderir.
+3. RoutingService, InstitutionService'ten sorumlu kurumları alır ve ihbarı
+   her birine önerir: Çankaya Belediyesi / Fen İşleri ve Ankara Büyükşehir / Yol Bakım.
+4. Web'de Çankaya hesabıyla havuz (`GET /api/Reports/pool`) ihbarı öncelik sırasıyla
+   gösterir; "Üstlen" (`POST /api/Candidates/{id}/accept`) denir.
+5. RoutingService diğer adayı kapatır, ReportService'e bildirir; ihbar
+   "Devam eden" olur.
+6. Mobilde ihbar detayı: "Çankaya Belediyesi üstlendi", durum "Devam eden".
+
+## 10. Uç noktalar (bu haftaya kadar)
+
+### Vatandaş (Citizen)
+
+| Uç | Açıklama |
+|---|---|
+| `POST /api/Reports` | İhbar oluşturur. Yanıtta `city`, `district`, `priority`, `routing`, bağlandıysa `duplicateOf` |
+| `GET /api/Reports/mine` | Vatandaşın ihbarları; `reportCount`, `priority`, `routing` ile |
+| `GET /api/Reports/{id}` | Tek ihbar |
+
+### Kurum (OrgManager, FieldStaff)
+
+| Uç | Rol | Açıklama |
+|---|---|---|
+| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla |
+| `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar |
+| `POST /api/Candidates/{id}/accept` | OrgManager | Üstlen. Başkası üstlendiyse 409 |
+| `POST /api/Candidates/{id}/reject` | OrgManager | Reddet. Gerekçe en az 10 karakter |
+| `GET /api/Organizations/me/departments` | ikisi | Kurumun birimleri |
+| `POST /api/Organizations/me/departments` | OrgManager | Birim ekle `{ name, categoryCodes[] }` |
+
+### Servisler arası (`X-Service-Key`)
+
+| Uç | Çağıran |
+|---|---|
+| `GET /api/Organizations/responsible?category=&city=&district=` | RoutingService |
+| `POST /internal/routes`, `GET /internal/routes?reportIds=` | ReportService |
+| `POST /internal/reports/{id}/accepted` | RoutingService |
+
+### Öncelik
+
+Puan 0–100, okurken hesaplanır (açık kalma süresi zamanla değişir). Kurallar ve
+ağırlıklar `ReportService/Priority/PriorityCalculator.cs` başında. Seviyeler:
+60+ Acil, 40–59 Yüksek, 20–39 Orta, 20'nin altı Düşük.
+
+## 11. Bilinen kısayollar
+
+- Nominatim ücretsiz servisi saniyede 1 istekle sınırlı; il/ilçe bulunamazsa ihbar
+  il/ilçesiz kaydedilir ve yönlendirilemez.
+- RoutingService ya da InstitutionService kapalıyken gelen ihbar kendiliğinden yeniden
+  yönlendirilmez; `/internal/routes` idempotent olduğu için sonradan çağrılabilir.
+- Eski ihbarların il/ilçesi boş; havuzda görünmezler.
+- Havuzda fotoğraf ve benzer ihbar listesi (`imageUrls`, `similarReports`) henüz boş.
