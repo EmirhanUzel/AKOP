@@ -1,0 +1,57 @@
+using ReportService.DTOs;
+
+namespace ReportService.Clients;
+
+public class RoutingClient : IRoutingClient
+{
+    private readonly HttpClient _httpClient;
+
+    public RoutingClient(HttpClient httpClient)
+    {
+        _httpClient = httpClient;
+    }
+
+    public async Task<RoutingDto> RouteAsync(Guid reportId, string? categoryCode, string? city, string? district)
+    {
+        using var response = await _httpClient.PostAsJsonAsync("internal/routes", new
+        {
+            reportId,
+            categoryCode,
+            city,
+            district
+        });
+
+        response.EnsureSuccessStatusCode();
+
+        return (await response.Content.ReadFromJsonAsync<RouteSummary>())!.ToDto();
+    }
+
+    public async Task<Dictionary<Guid, RoutingDto>> GetSummariesAsync(IReadOnlyCollection<Guid> reportIds)
+    {
+        if (reportIds.Count == 0)
+        {
+            return new Dictionary<Guid, RoutingDto>();
+        }
+
+        var query = string.Join("&", reportIds.Select(id => $"reportIds={id}"));
+        var summaries = await _httpClient.GetFromJsonAsync<List<RouteSummary>>($"internal/routes?{query}");
+
+        return (summaries ?? new List<RouteSummary>())
+            .ToDictionary(summary => summary.ReportId, summary => summary.ToDto());
+    }
+
+    private class RouteSummary : RoutingDto
+    {
+        public Guid ReportId { get; set; }
+
+        public RoutingDto ToDto()
+        {
+            return new RoutingDto
+            {
+                State = State,
+                Organizations = Organizations,
+                AcceptedBy = AcceptedBy
+            };
+        }
+    }
+}

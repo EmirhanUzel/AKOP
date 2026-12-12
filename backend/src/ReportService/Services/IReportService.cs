@@ -11,4 +11,6 @@ public interface IReportService
     Task<ReportResponseDto?> GetMineByIdAsync(Guid reportId, string citizenId);
     List<CategoryDto> GetCategories();
     Task<ReportImageFile?> GetImageAsync(Guid reportId, Guid imageId, string citizenId);
+    Task<List<PoolReportDto>> GetPoolAsync(string organizationCity);
+    Task<bool> MarkAcceptedAsync(Guid reportId);
 }
