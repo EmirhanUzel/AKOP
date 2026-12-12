@@ -20,7 +20,7 @@ Future<MultipartFile> jpegPart(String path) async {
   return MultipartFile.fromBytes(bytes, filename: 'photo.jpg', contentType: DioMediaType('image', 'jpeg'));
 }
 
-/// ReportService ile konuşur: GET /api/Reports/mine, GET /api/Reports/categories,
+/// ReportService ile konuşur: GET /api/Reports/mine, GET /api/Reports/{id}, GET /api/Reports/categories,
 /// POST /api/Reports/category-suggestions ve POST /api/Reports
 /// (multipart/form-data: metin alanları + `files` alanında 1-5 fotoğraf, tek istekte).
 /// Token ve 401 yenilemesi paylaşılan Dio'daki auth interceptor'ından gelir.
@@ -39,6 +39,14 @@ class ApiReportRepository implements ReportRepository {
     final categories = await this.categories().then<List<ReportCategory>?>((c) => c, onError: (_) => null);
     final list = data is List ? data.whereType<Map<String, dynamic>>().map((j) => _report(j, categories)).toList() : <Report>[];
     return list..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
+  Future<Report> byId(String id) async {
+    final data = _ok(await _call(() => _dio.get<dynamic>('$_baseUrl/api/Reports/${Uri.encodeComponent(id)}')));
+    if (data is! Map<String, dynamic>) throw NetworkFailure();
+    final categories = await this.categories().then<List<ReportCategory>?>((c) => c, onError: (_) => null);
+    return _report(data, categories);
   }
 
   @override
@@ -114,12 +122,16 @@ class ApiReportRepository implements ReportRepository {
     final code = j['categoryCode'] as String?;
     final place = j['locationDescription'] as String?;
     final status = (j['status'] as String? ?? '').toLowerCase();
+    final city = j['city'] is String ? j['city'] as String : null;
+    final district = j['district'] is String ? j['district'] as String : null;
+    final area = [district, city].whereType<String>().where((s) => s.isNotEmpty).join(', ');
     return Report(
       id: j['id'].toString(),
       title: title ?? categoryOf(categories, code)?.name ?? j['description'] as String? ?? '',
       status: ReportStatus.values.firstWhere((s) => s.name.toLowerCase() == status, orElse: () => ReportStatus.pending),
       createdAt: DateTime.parse(j['createdAt'] as String).toLocal(),
-      locationText: place ?? '${(j['latitude'] as num).toStringAsFixed(5)}, ${(j['longitude'] as num).toStringAsFixed(5)}',
+      // Adres tarifi yoksa sunucunun bulduğu ilçe/il ("Çankaya, Ankara"), o da yoksa koordinat
+      locationText: place ?? (area.isNotEmpty ? area : '${(j['latitude'] as num).toStringAsFixed(5)}, ${(j['longitude'] as num).toStringAsFixed(5)}'),
       categoryCode: code,
       subcategoryCode: j['subcategoryCode'] as String?,
       description: j['description'] as String? ?? '',
@@ -129,6 +141,12 @@ class ApiReportRepository implements ReportRepository {
           if (e.key is String && e.value is String) e.key as String: e.value as String,
       },
       reportCount: j['reportCount'] is num ? (j['reportCount'] as num).toInt() : 1,
+      city: city,
+      district: district,
+      priority: ReportPriority.fromJson(j['priority']),
+      routing: ReportRouting.fromJson(j['routing']),
+      // Bağlı ihbarda ana ihbarın kimliği; detayda "daha önce bildirildi" notunu açar
+      duplicateOfReportId: j['duplicateOfReportId'] is String ? j['duplicateOfReportId'] as String : null,
     );
   }
 

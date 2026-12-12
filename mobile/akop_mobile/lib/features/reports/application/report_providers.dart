@@ -17,6 +17,12 @@ final myReportsProvider = FutureProvider.autoDispose<List<Report>>(
   retry: (_, _) => null,
 );
 
+/// Tek ihbarın güncel hâli. Detay ekranı listedeki veriyle hemen açılır, bu arkadan gelince yenilenir.
+final reportDetailProvider = FutureProvider.autoDispose.family<Report, String>(
+  (ref, id) => ref.watch(reportRepositoryProvider).byId(id),
+  retry: (_, _) => null,
+);
+
 /// Kategoriler oturum boyunca değişmez; hata olursa Riverpod kendisi yeniden dener.
 final reportCategoriesProvider = FutureProvider<List<ReportCategory>>((ref) => ref.watch(reportRepositoryProvider).categories());
 
