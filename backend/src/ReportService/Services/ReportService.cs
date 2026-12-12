@@ -7,6 +7,7 @@ using ReportService.Constants;
 using ReportService.Repositories;
 using ReportService.Models;
 using ReportService.DTOs;
+using ReportService.Geocoding;
 using ReportService.Priority;
 using ReportService.Storage;
 
@@ -17,6 +18,7 @@ public class ReportService : IReportService
     private readonly IReportRepository _reportRepository;
     private readonly IFileStorage _fileStorage;
     private readonly ICategoryClassifier _classifier;
+    private readonly IReverseGeocoder _geocoder;
     private readonly ILogger<ReportService> _logger;
     private readonly double _sameSubcategoryMeters;
     private readonly double _missingSubcategoryMeters;
@@ -27,12 +29,14 @@ public class ReportService : IReportService
         IReportRepository reportRepository,
         IFileStorage fileStorage,
         ICategoryClassifier classifier,
+        IReverseGeocoder geocoder,
         IConfiguration configuration,
         ILogger<ReportService> logger)
     {
         _reportRepository = reportRepository;
         _fileStorage = fileStorage;
         _classifier = classifier;
+        _geocoder = geocoder;
         _logger = logger;
         _sameSubcategoryMeters = configuration.GetValue("DuplicateDetection:SameSubcategoryMeters", 30.0);
         _missingSubcategoryMeters = configuration.GetValue("DuplicateDetection:MissingSubcategoryMeters", 15.0);
@@ -92,6 +96,11 @@ public class ReportService : IReportService
             LocationDescription = locationDescription,
             Answers = answers == null ? null : JsonSerializer.Serialize(answers)
         };
+
+        // İlçeyi istemci göndermez; sunucu koordinattan bulur. Bulunamazsa ihbar il/ilçesiz kaydedilir
+        var place = await _geocoder.ReverseAsync(report.Latitude, report.Longitude);
+        report.City = place?.City;
+        report.District = place?.District;
 
         // İhbar her durumda kaydedilir; benzer bir ihbar varsa yalnızca ona bağlanır
         var embeddings = dto.Files.Select(EmbedOrNull).ToList();
@@ -539,6 +548,8 @@ public class ReportService : IReportService
             Latitude = report.Latitude,
             Longitude = report.Longitude,
             LocationDescription = report.LocationDescription,
+            City = report.City,
+            District = report.District,
             Answers = report.Answers == null
                 ? new Dictionary<string, string>()
                 : JsonSerializer.Deserialize<Dictionary<string, string>>(report.Answers) ?? new Dictionary<string, string>(),
