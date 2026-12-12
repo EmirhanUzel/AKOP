@@ -1,0 +1,14 @@
+using RoutingService.Models;
+
+namespace RoutingService.Repositories;
+
+public interface ICandidateRepository
+{
+    Task<List<ReportCandidate>> GetByReportIdsAsync(IReadOnlyCollection<Guid> reportIds);
+    Task<List<ReportCandidate>> GetByOrganizationIdAsync(Guid organizationId);
+    Task<ReportCandidate?> GetForUpdateAsync(Guid candidateId);
+    Task<List<ReportCandidate>> GetOthersForUpdateAsync(Guid reportId, Guid candidateId);
+    Task AddRangeAsync(IEnumerable<ReportCandidate> candidates);
+    void AddDecision(RoutingDecision decision);
+    Task SaveChangesAsync();
+}
