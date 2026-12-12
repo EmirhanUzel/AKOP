@@ -4,7 +4,6 @@ import {
   acceptCandidate,
   decisionError,
   fetchPool,
-  POOL_IS_SAMPLE,
   PRIORITY_LABEL,
   rejectCandidate,
   REJECT_MIN_LENGTH,
@@ -74,12 +73,6 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
 
   return (
     <>
-      {POOL_IS_SAMPLE && (
-        <p className="pool-sample" role="note">
-          Örnek veri gösteriliyor. İhbar havuzu servisi hazır olduğunda gerçek ihbarlar burada görünecek.
-        </p>
-      )}
-
       {unseen.length > 0 && (
         <div className="pool-alert" role="status">
           <span className="pool-alert-dot" aria-hidden="true" />

@@ -11,7 +11,11 @@ const categories = [
 
 describe('birimler', () => {
   it('birimi olmayan kurumu uyarır; ad ve kategori zorunlu; eklenen birim listelenir', async () => {
-    mockFetch({ 'GET /report/api/Reports/categories': { json: categories } })
+    mockFetch({
+      'GET /report/api/Reports/categories': { json: categories },
+      'GET /institution/api/Organizations/me/departments': { json: [] },
+      'POST /institution/api/Organizations/me/departments': (init) => ({ status: 201, json: { id: 'd1', ...JSON.parse(init.body as string) } }),
+    })
     render(<DepartmentsSection token="t" onSignOut={() => {}} />)
     expect((await screen.findByRole('status')).textContent).toBe('Birim tanımlamadan size ihbar yönlendirilmez.')
 
@@ -32,7 +36,10 @@ describe('birimler', () => {
   })
 
   it('kategoriler yüklenemezse hata gösterir', async () => {
-    mockFetch({ 'GET /report/api/Reports/categories': { status: 500, text: 'Sunucu hatası' } })
+    mockFetch({
+      'GET /report/api/Reports/categories': { status: 500, text: 'Sunucu hatası' },
+      'GET /institution/api/Organizations/me/departments': { json: [] },
+    })
     render(<DepartmentsSection token="t" onSignOut={() => {}} />)
     expect((await screen.findByRole('alert')).textContent).toBe('Sunucu hatası')
   })

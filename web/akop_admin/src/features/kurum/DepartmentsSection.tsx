@@ -1,6 +1,6 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
 import { ApiError } from '../../core/api/http'
-import { createDepartment, DEPARTMENTS_IS_SAMPLE, fetchDepartments, type Department } from './departments'
+import { createDepartment, fetchDepartments, type Department } from './departments'
 import { fetchCategories, type Category } from './pool'
 
 /** Kurumum → Birimler: birim listesi ve ekleme formu. İhbarlar birimin kategorilerine göre kuruma yönlendirilir. */
@@ -62,9 +62,6 @@ export default function DepartmentsSection({ token, onSignOut }: { token: string
     <>
       <section className="org-card" aria-labelledby="dept-list-title">
         <h2 id="dept-list-title">Birimler</h2>
-        {DEPARTMENTS_IS_SAMPLE && (
-          <p className="pool-sample" role="note">Örnek mod: birim servisi hazır olduğunda birimler kalıcı kaydedilecek.</p>
-        )}
         {loadError && <p className="org-form-error" role="alert">{loadError}</p>}
         {!departments && !loadError && <p className="org-note">Yükleniyor…</p>}
         {departments?.length === 0 && (

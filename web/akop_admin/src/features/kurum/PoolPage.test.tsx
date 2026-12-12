@@ -1,13 +1,19 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../core/api/http'
+import { POOL_SAMPLE } from '../../test/poolSample'
 import PoolPage from './PoolPage'
 import { acceptCandidate, decisionError, mergePool, relativeTime, sortByPriority, type Candidate, type PoolItem } from './pool'
 
-// Üstlen isteği testte 409 döndürülebilsin diye sarılır; varsayılan davranış aynı
+// Ekran testleri örnek havuzla çalışır; Üstlen testte 409 döndürülebilsin diye vi.fn
 vi.mock('./pool', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./pool')>()
-  return { ...actual, acceptCandidate: vi.fn(actual.acceptCandidate) }
+  return {
+    ...actual,
+    fetchPool: vi.fn(async () => actual.sortByPriority(POOL_SAMPLE)),
+    acceptCandidate: vi.fn(async () => {}),
+    rejectCandidate: vi.fn(async () => {}),
+  }
 })
 
 const items = () => within(screen.getByRole('list')).getAllByRole('button').map((b) => b.querySelector('.pool-item-title')!.textContent)
