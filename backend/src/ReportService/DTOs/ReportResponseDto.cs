@@ -11,6 +11,10 @@ public class ReportResponseDto
     public double Longitude { get; set; }
     public string? LocationDescription { get; set; }
 
+    // Örnek: "Ankara", "Çankaya"; bulunamadıysa null
+    public string? City { get; set; }
+    public string? District { get; set; }
+
     // Soru kodu → seçenek kodu; metinler kategori listesindeki sorulardan bulunur
     public Dictionary<string, string> Answers { get; set; } = new();
     public string Status { get; set; } = "";
@@ -24,6 +28,26 @@ public class ReportResponseDto
 
     // Yalnızca oluşturma yanıtında: ihbar mevcut bir ihbara bağlandıysa o ihbar
     public DuplicateOfDto? DuplicateOf { get; set; }
+
+    // Bağlı ihbarda ana ihbarın önceliği; durumla aynı mantık
+    public PriorityDto? Priority { get; set; }
+
+    // Hangi kuruma yönlendirildi, üstlenen var mı. Bağlı ihbarda ana ihbarınki; RoutingService'e ulaşılamazsa null
+    public RoutingDto? Routing { get; set; }
+}
+
+public class PriorityDto
+{
+    public int Score { get; set; }
+
+    // Critical, High, Medium, Low
+    public string Level { get; set; } = "";
+
+    // Acil, Yüksek, Orta, Düşük
+    public string Label { get; set; } = "";
+
+    // Örnek: ["Trafiği engelliyor", "Büyük hasar", "3 kişi bildirdi"]
+    public List<string> Reasons { get; set; } = new();
 }
 
 // Başka bir vatandaşın ihbarı olabilir: onun yazdığı başlık, açıklama ve adres tarifi dönmez

@@ -3,10 +3,13 @@ using System.Text.Json;
 using NetTopologySuite.Geometries;
 
 using ReportService.Classification;
+using ReportService.Clients;
 using ReportService.Constants;
 using ReportService.Repositories;
 using ReportService.Models;
 using ReportService.DTOs;
+using ReportService.Geocoding;
+using ReportService.Priority;
 using ReportService.Storage;
 
 namespace ReportService.Services;
@@ -16,6 +19,8 @@ public class ReportService : IReportService
     private readonly IReportRepository _reportRepository;
     private readonly IFileStorage _fileStorage;
     private readonly ICategoryClassifier _classifier;
+    private readonly IReverseGeocoder _geocoder;
+    private readonly IRoutingClient _routingClient;
     private readonly ILogger<ReportService> _logger;
     private readonly double _sameSubcategoryMeters;
     private readonly double _missingSubcategoryMeters;
@@ -26,12 +31,16 @@ public class ReportService : IReportService
         IReportRepository reportRepository,
         IFileStorage fileStorage,
         ICategoryClassifier classifier,
+        IReverseGeocoder geocoder,
+        IRoutingClient routingClient,
         IConfiguration configuration,
         ILogger<ReportService> logger)
     {
         _reportRepository = reportRepository;
         _fileStorage = fileStorage;
         _classifier = classifier;
+        _geocoder = geocoder;
+        _routingClient = routingClient;
         _logger = logger;
         _sameSubcategoryMeters = configuration.GetValue("DuplicateDetection:SameSubcategoryMeters", 30.0);
         _missingSubcategoryMeters = configuration.GetValue("DuplicateDetection:MissingSubcategoryMeters", 15.0);
@@ -92,6 +101,11 @@ public class ReportService : IReportService
             Answers = answers == null ? null : JsonSerializer.Serialize(answers)
         };
 
+        // İlçeyi istemci göndermez; sunucu koordinattan bulur. Bulunamazsa ihbar il/ilçesiz kaydedilir
+        var place = await _geocoder.ReverseAsync(report.Latitude, report.Longitude);
+        report.City = place?.City;
+        report.District = place?.District;
+
         // İhbar her durumda kaydedilir; benzer bir ihbar varsa yalnızca ona bağlanır
         var embeddings = dto.Files.Select(EmbedOrNull).ToList();
         var duplicate = await FindDuplicateAsync(report.Location, categoryCode, subcategoryCode, embeddings);
@@ -137,6 +151,7 @@ public class ReportService : IReportService
         }
 
         var response = MapToResponse(report);
+        response.Priority = ToPriorityDto(PriorityCalculator.Calculate(report, 1, DateTime.UtcNow));
 
         if (duplicate != null)
         {
@@ -150,9 +165,45 @@ public class ReportService : IReportService
             };
             response.ReportCount = response.DuplicateOf.ReportCount;
             response.Status = DisplayedStatus(report.Status, duplicate.Root.Status).ToString();
+            response.Priority = ToPriorityDto(PriorityCalculator.Calculate(duplicate.Root, response.ReportCount, DateTime.UtcNow));
+
+            // Bağlı ihbar yönlendirilmez: süreç ana ihbar üzerinden ilerler
+            response.Routing = (await GetRoutingsAsync(new[] { duplicate.Root.Id })).GetValueOrDefault(duplicate.Root.Id);
+        }
+        else
+        {
+            response.Routing = await RouteAsync(report);
         }
 
         return response;
+    }
+
+    // Yönlendirme ihbarı bozmaz: RoutingService'e ulaşılamazsa ihbar kayıtlı kalır, routing null döner.
+    // shortcut: kendiliğinden yeniden denenmez; /internal/routes idempotent olduğu için elle yeniden çağrılabilir
+    private async Task<RoutingDto?> RouteAsync(Report report)
+    {
+        try
+        {
+            return await _routingClient.RouteAsync(report.Id, report.CategoryCode, report.City, report.District);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            _logger.LogWarning(exception, "İhbar {ReportId} kaydedildi ama yönlendirilemedi.", report.Id);
+            return null;
+        }
+    }
+
+    private async Task<Dictionary<Guid, RoutingDto>> GetRoutingsAsync(IReadOnlyCollection<Guid> reportIds)
+    {
+        try
+        {
+            return await _routingClient.GetSummariesAsync(reportIds);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            _logger.LogWarning(exception, "Yönlendirme bilgisi alınamadı; ihbarlar routing alanı olmadan dönüyor.");
+            return new Dictionary<Guid, RoutingDto>();
+        }
     }
 
     private record DuplicateMatch(Report Root, double DistanceMeters, double? Similarity);
@@ -411,7 +462,8 @@ public class ReportService : IReportService
         return (await MapWithGroupAsync(new List<Report> { report })).Single();
     }
 
-    // Benzer ihbar grubu: kaç kişinin bildirdiği ve bağlı ihbarda ana ihbarın durumu. Yalnızca sayı ve durum okunur
+    // Benzer ihbar grubu: kaç kişinin bildirdiği, bağlı ihbarda ana ihbarın durumu ve önceliği.
+    // Ana ihbar başka bir vatandaşın olabilir; ondan yalnızca durum ve hesaplanan öncelik döner, içeriği dönmez
     private async Task<List<ReportResponseDto>> MapWithGroupAsync(List<Report> reports)
     {
         var rootIds = reports
@@ -419,34 +471,98 @@ public class ReportService : IReportService
             .Distinct()
             .ToList();
         var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
-        var rootStatuses = await _reportRepository.GetStatusesAsync(reports
+        var roots = await _reportRepository.GetByIdsAsync(reports
             .Where(report => report.DuplicateOfReportId != null)
             .Select(report => report.DuplicateOfReportId!.Value)
             .Distinct()
             .ToList());
+        var routings = await GetRoutingsAsync(rootIds);
+        var now = DateTime.UtcNow;
 
         return reports
             .Select(report =>
             {
                 var response = MapToResponse(report);
                 var rootId = report.DuplicateOfReportId ?? report.Id;
+                var root = report;
 
                 response.ReportCount = linkedCounts.GetValueOrDefault(rootId) + 1;
 
-                if (report.DuplicateOfReportId != null && rootStatuses.TryGetValue(rootId, out var rootStatus))
+                if (report.DuplicateOfReportId != null && roots.TryGetValue(rootId, out var linkedRoot))
                 {
-                    response.Status = DisplayedStatus(report.Status, rootStatus).ToString();
+                    root = linkedRoot;
+                    response.Status = DisplayedStatus(report.Status, root.Status).ToString();
                 }
+
+                response.Priority = ToPriorityDto(PriorityCalculator.Calculate(root, response.ReportCount, now));
+                response.Routing = routings.GetValueOrDefault(rootId);
 
                 return response;
             })
             .ToList();
     }
 
+    private static PriorityDto ToPriorityDto(PriorityResult priority)
+    {
+        return new PriorityDto
+        {
+            Score = priority.Score,
+            Level = priority.Level.ToString(),
+            Label = priority.Label,
+            Reasons = priority.Reasons.ToList()
+        };
+    }
+
     // Bağlı ihbar ana ihbarın durumunu gösterir; "Çözüldü" hariç: o, kurum bağlı ihbarı da onaylayınca kendi durumuna yazılır
     private static ReportStatus DisplayedStatus(ReportStatus own, ReportStatus root)
     {
         return root == ReportStatus.Resolved ? own : root;
+    }
+
+    // Kurum havuzu: kurumun ilindeki ana ihbarlar, öncelik puanına göre (eşitse eski ihbar önce).
+    // Puan okurken hesaplandığı için sıralama bellekte yapılır
+    public async Task<List<PoolReportDto>> GetPoolAsync(string organizationCity)
+    {
+        var city = PlaceName.Normalize(organizationCity);
+        var roots = (await _reportRepository.GetRootsWithCityAsync())
+            .Where(report => PlaceName.Normalize(report.City) == city)
+            .ToList();
+        var linkedCounts = await _reportRepository.CountLinkedAsync(roots.Select(report => report.Id).ToList());
+        var now = DateTime.UtcNow;
+
+        return roots
+            .Select(report =>
+            {
+                var duplicateCount = linkedCounts.GetValueOrDefault(report.Id);
+                var priority = PriorityCalculator.Calculate(report, duplicateCount + 1, now);
+
+                return new PoolReportDto
+                {
+                    Id = report.Id,
+                    Title = report.Title,
+                    Description = report.Description,
+                    CategoryCode = report.CategoryCode,
+                    SubcategoryCode = report.SubcategoryCode,
+                    City = report.City,
+                    District = report.District,
+                    Latitude = report.Latitude,
+                    Longitude = report.Longitude,
+                    LocationDescription = report.LocationDescription,
+                    Answers = ParseAnswers(report.Answers),
+                    Status = report.Status.ToString(),
+                    CreatedAt = report.CreatedAt,
+                    Priority = ToPriorityDto(priority),
+                    DuplicateCount = duplicateCount
+                };
+            })
+            .OrderByDescending(report => report.Priority.Score)
+            .ThenBy(report => report.CreatedAt)
+            .ToList();
+    }
+
+    public async Task<bool> MarkAcceptedAsync(Guid reportId)
+    {
+        return await _reportRepository.MarkInProgressAsync(reportId);
     }
 
     public async Task<ReportImageFile?> GetImageAsync(Guid reportId, Guid imageId, string citizenId)
@@ -507,6 +623,13 @@ public class ReportService : IReportService
             .ToList();
     }
 
+    private static Dictionary<string, string> ParseAnswers(string? answers)
+    {
+        return answers == null
+            ? new Dictionary<string, string>()
+            : JsonSerializer.Deserialize<Dictionary<string, string>>(answers) ?? new Dictionary<string, string>();
+    }
+
     private static ReportResponseDto MapToResponse(Report report)
     {
         return new ReportResponseDto
@@ -519,9 +642,9 @@ public class ReportService : IReportService
             Latitude = report.Latitude,
             Longitude = report.Longitude,
             LocationDescription = report.LocationDescription,
-            Answers = report.Answers == null
-                ? new Dictionary<string, string>()
-                : JsonSerializer.Deserialize<Dictionary<string, string>>(report.Answers) ?? new Dictionary<string, string>(),
+            City = report.City,
+            District = report.District,
+            Answers = ParseAnswers(report.Answers),
             Status = report.Status.ToString(),
             CreatedAt = report.CreatedAt,
             ImageUrls = report.Images
