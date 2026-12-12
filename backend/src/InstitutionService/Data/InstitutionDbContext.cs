@@ -14,6 +14,8 @@ public class InstitutionDbContext : DbContext
 
     public DbSet<Organization> Organizations { get; set; } = null!;
 
+    public DbSet<Department> Departments { get; set; } = null!;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -69,6 +71,37 @@ public class InstitutionDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(organization => organization.OrganizationTypeId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.HasKey(department => department.Id);
+
+            entity.Property(department => department.Name)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(department => department.NormalizedName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(department => department.CategoryCodes)
+                .IsRequired();
+
+            entity.Property(department => department.CreatedAt)
+                .IsRequired();
+
+            entity.HasIndex(department => new
+                {
+                    department.OrganizationId,
+                    department.NormalizedName
+                })
+                .IsUnique();
+
+            entity.HasOne(department => department.Organization)
+                .WithMany()
+                .HasForeignKey(department => department.OrganizationId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

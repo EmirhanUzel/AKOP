@@ -45,6 +45,16 @@ builder.Services.AddScoped<
     OrganizationService
 >();
 
+builder.Services.AddScoped<
+    IDepartmentRepository,
+    DepartmentRepository
+>();
+
+builder.Services.AddScoped<
+    IDepartmentService,
+    DepartmentService
+>();
+
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT anahtarı bulunamadı.");
 
@@ -89,6 +99,15 @@ builder.Services.AddAuthorization(options =>
         policy =>
         {
             policy.RequireRole(RoleNames.OrgManager, RoleNames.FieldStaff);
+            policy.RequireClaim("institutionId");
+        }
+    );
+
+    options.AddPolicy(
+        AuthorizationPolicyNames.OrganizationManagerOnly,
+        policy =>
+        {
+            policy.RequireRole(RoleNames.OrgManager);
             policy.RequireClaim("institutionId");
         }
     );
