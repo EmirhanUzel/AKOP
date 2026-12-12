@@ -97,6 +97,35 @@ public class ReportRepository : IReportRepository
             .ToListAsync();
     }
 
+    // Havuz: il/ilçesi bulunmuş ana ihbarlar (bağlı ihbarlar ana ihbarın içinde sayılır).
+    // shortcut: il karşılaştırması Türkçe karakterden bağımsız olduğu için bellekte yapılır; ihbar sayısı büyüyünce normalize il kolonu gerekir
+    public async Task<List<Report>> GetRootsWithCityAsync()
+    {
+        return await _reportDbContext.Reports
+            .AsNoTracking()
+            .Where(report => report.DuplicateOfReportId == null && report.City != null)
+            .ToListAsync();
+    }
+
+    // Yalnızca "Onay bekleyen" ihbar "Devam eden" olur; ihbar yoksa false
+    public async Task<bool> MarkInProgressAsync(Guid reportId)
+    {
+        var report = await _reportDbContext.Reports.FirstOrDefaultAsync(report => report.Id == reportId);
+
+        if (report == null)
+        {
+            return false;
+        }
+
+        if (report.Status == ReportStatus.Pending)
+        {
+            report.Status = ReportStatus.InProgress;
+            await _reportDbContext.SaveChangesAsync();
+        }
+
+        return true;
+    }
+
     // PostGIS: IsWithinDistance → ST_DWithin, Distance → ST_Distance; geography kolonunda ikisi de metre
     public async Task<List<NearbyReport>> GetNearbyOpenAsync(Point point, double radiusMeters, string? categoryCode, int limit)
     {
