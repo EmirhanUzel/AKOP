@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 using ReportService.Classification;
+using ReportService.Clients;
 using ReportService.Constants;
 using ReportService.Data;
+using ReportService.Geocoding;
 using ReportService.ModelBinding;
 
 using ReportService.Repositories;
@@ -49,6 +51,37 @@ builder.Services.AddSingleton<IFileStorage, DiskFileStorage>();
 builder.Services.AddSingleton<ICategoryClassifier, OnnxCategoryClassifier>();
 builder.Services.AddScoped<ICategorySuggestionService, CategorySuggestionService>();
 
+// Koordinattan il/ilçe (Nominatim). Kullanım şartı: tanımlayıcı User-Agent, saniyede en çok 1 istek
+builder.Services.AddHttpClient<IReverseGeocoder, NominatimReverseGeocoder>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Geocoding:BaseUrl"] ?? "https://nominatim.openstreetmap.org/");
+    client.Timeout = TimeSpan.FromSeconds(3);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("AKOP-backend");
+});
+
+// Servisler arası istemciler
+var institutionServiceUrl = builder.Configuration["ServiceUrls:InstitutionService"]
+    ?? throw new InvalidOperationException("InstitutionService adresi bulunamadı.");
+
+var routingServiceUrl = builder.Configuration["ServiceUrls:RoutingService"]
+    ?? throw new InvalidOperationException("RoutingService adresi bulunamadı.");
+
+builder.Services.AddTransient<ServiceKeyHandler>();
+
+// Yönlendirme ihbar oluşturmayı bekletir; kısa zaman aşımı
+builder.Services.AddHttpClient<IRoutingClient, RoutingClient>(client =>
+{
+    client.BaseAddress = new Uri(routingServiceUrl);
+    client.Timeout = TimeSpan.FromSeconds(5);
+}).AddHttpMessageHandler<ServiceKeyHandler>();
+
+// Kurum kullanıcısının JWT'si iletilir; servis anahtarı gerekmez
+builder.Services.AddHttpClient<IOrganizationClient, OrganizationClient>(client =>
+{
+    client.BaseAddress = new Uri(institutionServiceUrl);
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT anahtarı bulunamadı.");
 
@@ -86,6 +119,15 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         AuthorizationPolicyNames.CitizenOnly,
         policy => policy.RequireRole(RoleNames.Citizen)
+    );
+
+    options.AddPolicy(
+        AuthorizationPolicyNames.OrganizationMemberOnly,
+        policy =>
+        {
+            policy.RequireRole(RoleNames.OrgManager, RoleNames.FieldStaff);
+            policy.RequireClaim("institutionId");
+        }
     );
 });
 

@@ -18,6 +18,10 @@ public class Report
     public Point Location { get; set; } = null!;
     public string? LocationDescription { get; set; }
 
+    // Koordinattan sunucuda bulunur (ters geocoding); bulunamazsa null ve ihbar yönlendirilemez
+    public string? City { get; set; }
+    public string? District { get; set; }
+
     // Dinamik form cevapları; veritabanında jsonb, örnek: {"SIZE":"LARGE"}
     public string? Answers { get; set; }
 

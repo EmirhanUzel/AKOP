@@ -44,6 +44,12 @@ public class ReportDbContext : DbContext
             entity.Property(report => report.LocationDescription)
                 .HasMaxLength(300);
 
+            entity.Property(report => report.City)
+                .HasMaxLength(100);
+
+            entity.Property(report => report.District)
+                .HasMaxLength(100);
+
             entity.Property(report => report.Answers)
                 .HasColumnType("jsonb");
 
