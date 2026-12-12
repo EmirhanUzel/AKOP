@@ -145,7 +145,7 @@ class ApiReportRepository implements ReportRepository {
       district: district,
       priority: ReportPriority.fromJson(j['priority']),
       routing: ReportRouting.fromJson(j['routing']),
-      // shortcut: sözleşmede (C1) yok; ReportResponseDto bağlı ihbarın ana ihbar kimliğini dönünce not görünür
+      // Bağlı ihbarda ana ihbarın kimliği; detayda "daha önce bildirildi" notunu açar
       duplicateOfReportId: j['duplicateOfReportId'] is String ? j['duplicateOfReportId'] as String : null,
     );
   }
