@@ -86,6 +86,8 @@ AKOP/
 │
 ├── backend/
 │   ├── AKOP.slnx
+│   ├── scripts/          (demo verisi)
+│   ├── tests/            (xUnit testleri)
 │   └── src/
 │       ├── IdentityService/
 │       ├── InstitutionService/
@@ -101,7 +103,8 @@ AKOP/
 │
 ├── docs/
 │   ├── 01-On-Proje/
-│   └── 02-Teknik-Tasarim/
+│   ├── 02-Teknik-Tasarim/
+│   └── backend.md        (backend kurulum ve demo)
 │
 ├── .gitignore
 └── README.md
@@ -121,8 +124,9 @@ Geliştirme ortamında aşağıdaki araçlar gereklidir:
 - Git
 - Android SDK ve Android emülatörü (mobil testler için)
 
-PostgreSQL, veritabanı entegrasyonları geliştirildiğinde
-gerekli olacaktır.
+Backend için ayrıca PostgreSQL (PostGIS eklentisiyle) gerekir.
+Veritabanları, gizli ayarlar, migration'lar ve demo verisi
+[docs/backend.md](docs/backend.md) içinde adım adım anlatılıyor.
 
 ### 5.2 Repository'yi Klonlama
 
@@ -157,6 +161,8 @@ Mikroservislerin geliştirme portları:
 | WorkOrderService | 5105 |
 
 Her mikroservis ayrı terminalde çalıştırılabilir.
+İlk kurulum (veritabanları, user-secrets, servis anahtarı, demo kurumları)
+için: [docs/backend.md](docs/backend.md).
 
 ### 5.4 Flutter
 
