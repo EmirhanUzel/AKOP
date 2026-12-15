@@ -15,6 +15,8 @@ export default defineConfig({
     proxy: {
       '/identity': proxy('http://localhost:5101', '/identity'),
       '/institution': proxy('http://localhost:5102', '/institution'),
+      '/report': proxy('http://localhost:5103', '/report'),
+      '/routing': proxy('http://localhost:5104', '/routing'),
     },
   },
   test: {

@@ -67,6 +67,34 @@ void main() {
     expect(list[1].locationText, '39.90000, 32.80000');
   });
 
+  test('detay: GET /api/Reports/{id} öncelik, yönlendirme ve il/ilçeyi alır', () async {
+    final (repo, _) = _repo({
+      'GET http://report/api/Reports/a': (200, {
+        'id': 'a', 'title': 'Çukur', 'description': '', 'latitude': 39.9, 'longitude': 32.8, 'locationDescription': null,
+        'status': 'InProgress', 'createdAt': '2026-12-10T10:00:00Z', 'city': 'Ankara', 'district': 'Çankaya',
+        'priority': {'score': 45, 'level': 'High', 'label': 'Yüksek', 'reasons': ['Trafiği engelliyor']},
+        'routing': {
+          'state': 'Accepted',
+          'organizations': [{'name': 'Çankaya Belediyesi', 'departmentName': 'Fen İşleri Müdürlüğü', 'status': 'Accepted'}],
+          'acceptedBy': 'Çankaya Belediyesi',
+        },
+      }),
+      ..._categories,
+    });
+    final r = await repo.byId('a');
+    expect(r.locationText, 'Çankaya, Ankara'); // adres tarifi yok: koordinat yerine ilçe, il
+    expect(r.priority?.level, PriorityLevel.high);
+    expect(r.priority?.reasons, ['Trafiği engelliyor']);
+    expect(r.routing?.state, RoutingState.accepted);
+    expect(r.routing?.acceptedBy, 'Çankaya Belediyesi');
+    expect(r.routing?.organizations.single.departmentName, 'Fen İşleri Müdürlüğü');
+  });
+
+  test('detay: sunucu hatasında NetworkFailure', () async {
+    final (repo, _) = _repo({'GET http://report/api/Reports/a': (404, null)});
+    expect(repo.byId('a'), throwsA(isA<NetworkFailure>()));
+  });
+
   test('liste: açıklama ve fotoğraf adreslerini alır', () async {
     final (repo, _) = _repo({
       'GET http://report/api/Reports/mine': (200, [

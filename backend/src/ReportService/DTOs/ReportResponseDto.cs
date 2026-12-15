@@ -26,6 +26,9 @@ public class ReportResponseDto
     // Bu sorunu bildiren toplam kişi, kullanıcı dahil; ana ihbarda ve ona bağlı ihbarlarda aynı sayı
     public int ReportCount { get; set; } = 1;
 
+    // Bu ihbar başka bir ihbara bağlıysa ana ihbarın kimliği; süreç ana ihbar üzerinden ilerler
+    public Guid? DuplicateOfReportId { get; set; }
+
     // Yalnızca oluşturma yanıtında: ihbar mevcut bir ihbara bağlandıysa o ihbar
     public DuplicateOfDto? DuplicateOf { get; set; }
 

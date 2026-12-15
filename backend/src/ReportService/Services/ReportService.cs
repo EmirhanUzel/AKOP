@@ -644,6 +644,7 @@ public class ReportService : IReportService
             LocationDescription = report.LocationDescription,
             City = report.City,
             District = report.District,
+            DuplicateOfReportId = report.DuplicateOfReportId,
             Answers = ParseAnswers(report.Answers),
             Status = report.Status.ToString(),
             CreatedAt = report.CreatedAt,

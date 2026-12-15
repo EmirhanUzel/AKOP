@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../application/report_providers.dart';
 import '../domain/report.dart';
 import '../domain/report_category.dart';
+import 'report_tracking.dart';
 
 /// "Az önce", "5 dk önce", "3 saat önce", "2 gün önce".
 String relativeTime(DateTime time, DateTime now) {
@@ -56,10 +57,28 @@ class ReportCard extends ConsumerWidget {
                   ],
                 ),
                 if (report.reportCount > 1) ...[const SizedBox(height: 4), ReporterCount(report.reportCount)],
+                if (report.routing case final routing?) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.account_balance_outlined, size: 16, color: AppColors.textSecondary),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          routingSummary(routing),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     StatusBadge(report.status),
+                    if (report.priority case final priority?) ...[const SizedBox(width: 6), PriorityBadge(priority, compact: true)],
                     const Spacer(),
                     Text(relativeTime(report.createdAt, DateTime.now()), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                   ],

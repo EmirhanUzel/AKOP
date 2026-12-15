@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, INSTITUTION_API, request } from '../../core/api/http'
 import AdminLayout from '../../shared/components/AdminLayout'
+import DepartmentsSection from './DepartmentsSection'
 import PoolPage from './PoolPage'
 import '../organizations/OrganizationsPage.css'
 import './KurumPage.css'
@@ -49,7 +50,7 @@ export default function KurumPage({ token, onSignOut }: { token: string; onSignO
       onSignOut={onSignOut}
       title={tab === 'pool' ? org?.name ?? 'İhbar havuzu' : 'Kurumum'}
     >
-      {tab === 'pool' ? <PoolPage /> : <section className="org-card" aria-labelledby="kurum-title">
+      {tab === 'pool' ? <PoolPage token={token} onSignOut={onSignOut} /> : <section className="org-card" aria-labelledby="kurum-title">
         <h2 id="kurum-title">Kurum bilgileri</h2>
         {error && <p className="org-form-error" role="alert">{error}</p>}
         {!org && !error && <p className="org-note">Yükleniyor…</p>}
@@ -78,6 +79,7 @@ export default function KurumPage({ token, onSignOut }: { token: string; onSignO
           </dl>
         )}
       </section>}
+      {tab === 'org' && <DepartmentsSection token={token} onSignOut={onSignOut} />}
     </AdminLayout>
   )
 }
