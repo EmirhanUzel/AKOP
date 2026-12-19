@@ -131,6 +131,26 @@ public class ReportReviewService : IReportReviewService
         };
     }
 
+    // "Yönlendirilemedi" ihbarı için: servis o an kapalıydı ya da sonradan birim eklendi. Sorumlular yeniden aranır,
+    // ret kararları olduğu gibi kalır
+    public async Task<RoutingDto> RerouteAsync(Guid reportId, Reviewer reviewer)
+    {
+        var report = await GetInCityAsync(reportId, reviewer);
+
+        if (report.DuplicateOfReportId != null)
+        {
+            throw new ArgumentException("Bağlı ihbar ana ihbar üzerinden yönlendirilir.");
+        }
+
+        if (report.Status == ReportStatus.Resolved)
+        {
+            throw new InvalidOperationException("Çözülmüş ihbar yönlendirilemez.");
+        }
+
+        return await _routingClient.RerouteAsync(
+            report.Id, report.CategoryCode, report.City, report.District, reopenRejected: false, reviewer.UserId);
+    }
+
     // Vatandaş yanlış kategori seçtiyse kurum düzeltir. Grup aynı sorunu anlattığı için bağlı ihbarlar da değişir.
     // Önce RoutingService yeni kategoriye göre yeniden yönlendirir; bir kurum üstlendiyse (409) hiçbir şey değişmez
     public async Task<CategoryChangeResultDto> ChangeCategoryAsync(

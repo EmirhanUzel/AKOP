@@ -12,6 +12,7 @@ public interface IReportService
     List<CategoryDto> GetCategories();
     Task<ReportImageFile?> GetImageAsync(Guid reportId, Guid imageId, string citizenId);
     Task<List<PoolReportDto>> GetPoolAsync(string organizationCity);
+    Task<List<ReviewQueueItemDto>> GetReviewQueueAsync(string organizationCity);
     Task<ReportImageFile?> GetPoolImageAsync(Guid reportId, Guid imageId, string organizationCity);
     Task<bool> MarkAcceptedAsync(Guid reportId);
 }
