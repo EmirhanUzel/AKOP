@@ -67,11 +67,21 @@ public class RoutingClient : IRoutingClient
             return new Dictionary<Guid, RoutingDto>();
         }
 
-        var query = string.Join("&", reportIds.Select(id => $"reportIds={id}"));
-        var summaries = await _httpClient.GetFromJsonAsync<List<RouteSummary>>($"internal/routes?{query}");
+        var result = new Dictionary<Guid, RoutingDto>();
 
-        return (summaries ?? new List<RouteSummary>())
-            .ToDictionary(summary => summary.ReportId, summary => summary.ToDto());
+        // Kimlikler adreste gider; uzun liste adres sınırını (8 KB) aşmasın diye 100'erli parçalar
+        foreach (var chunk in reportIds.Distinct().Chunk(100))
+        {
+            var query = string.Join("&", chunk.Select(id => $"reportIds={id}"));
+            var summaries = await _httpClient.GetFromJsonAsync<List<RouteSummary>>($"internal/routes?{query}");
+
+            foreach (var summary in summaries ?? new List<RouteSummary>())
+            {
+                result[summary.ReportId] = summary.ToDto();
+            }
+        }
+
+        return result;
     }
 
     private class RouteSummary : RoutingDto

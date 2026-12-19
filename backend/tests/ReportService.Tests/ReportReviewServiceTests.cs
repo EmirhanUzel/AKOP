@@ -232,6 +232,29 @@ public class ReportReviewServiceTests
         await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.ChangeCategoryAsync(report.Id, "ROAD_DAMAGE", null, Ankara));
     }
 
+    [Fact]
+    public async Task Reroute_Root_KeepsRejections()
+    {
+        var report = Add();
+
+        var routing = await _service.RerouteAsync(report.Id, Ankara);
+
+        Assert.Equal("Proposed", routing.State);
+        Assert.Equal((report.Id, "ROAD_DAMAGE", false), Assert.Single(_routing.Rerouted));
+    }
+
+    [Fact]
+    public async Task Reroute_LinkedOrResolved_IsRejected()
+    {
+        var root = Add();
+        var linked = Add(rootId: root.Id);
+        var resolved = Add(status: ReportStatus.Resolved);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.RerouteAsync(linked.Id, Ankara));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.RerouteAsync(resolved.Id, Ankara));
+        Assert.Empty(_routing.Rerouted);
+    }
+
     private class FakeRoutingClient : IRoutingClient
     {
         public List<Guid> Withdrawn { get; } = new();

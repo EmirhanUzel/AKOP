@@ -36,6 +36,13 @@ public class ReportReviewController : ControllerBase
         return Review(reviewer => _reviewService.UnlinkAsync(reportId, reviewer));
     }
 
+    // Yönlendirilemeyen ihbarı yeniden yönlendir (inceleme kuyruğundaki "Kuruma yönlendirilemedi")
+    [HttpPost("{reportId:guid}/reroute")]
+    public Task<IActionResult> Reroute(Guid reportId)
+    {
+        return Review(reviewer => _reviewService.RerouteAsync(reportId, reviewer));
+    }
+
     // Yanlış kategoriyi düzelt; ihbar yeni kategoriye göre yeniden yönlendirilir
     [HttpPost("{reportId:guid}/category")]
     public Task<IActionResult> ChangeCategory(Guid reportId, [FromBody] ChangeCategoryDto dto)

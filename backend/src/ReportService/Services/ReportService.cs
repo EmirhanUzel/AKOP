@@ -473,7 +473,7 @@ public class ReportService : IReportService
             .ToList();
     }
 
-    private static PriorityDto ToPriorityDto(PriorityResult priority)
+    internal static PriorityDto ToPriorityDto(PriorityResult priority)
     {
         return new PriorityDto
         {
@@ -508,34 +508,7 @@ public class ReportService : IReportService
 
         return roots
             .Select(report =>
-            {
-                var duplicateCount = linkedCounts.GetValueOrDefault(report.Id);
-                var priority = PriorityCalculator.Calculate(report, duplicateCount + 1, now);
-
-                return new PoolReportDto
-                {
-                    Id = report.Id,
-                    Title = report.Title,
-                    Description = report.Description,
-                    CategoryCode = report.CategoryCode,
-                    SubcategoryCode = report.SubcategoryCode,
-                    City = report.City,
-                    District = report.District,
-                    Latitude = report.Latitude,
-                    Longitude = report.Longitude,
-                    LocationDescription = report.LocationDescription,
-                    Answers = ParseAnswers(report.Answers),
-                    Status = report.Status.ToString(),
-                    CreatedAt = report.CreatedAt,
-                    Priority = ToPriorityDto(priority),
-                    DuplicateCount = duplicateCount,
-                    AwaitingInfo = awaitingInfo.Contains(report.Id),
-                    ImageUrls = report.Images
-                        .OrderBy(image => image.CreatedAt)
-                        .Select(image => InfoRequestUrls.Organization(report.Id, image.Id))
-                        .ToList()
-                };
-            })
+                PoolItems.ToDto(report, linkedCounts.GetValueOrDefault(report.Id), awaitingInfo.Contains(report.Id), now))
             .OrderByDescending(report => report.Priority.Score)
             .ThenBy(report => report.CreatedAt)
             .ToList();
@@ -563,6 +536,80 @@ public class ReportService : IReportService
         }
 
         return new ReportImageFile(stream, image.ContentType);
+    }
+
+    // Kurumun ilinde bir insanın bakması gereken ihbarlar: yönlendirilemeyen, herkesin reddettiği, ek bilgi bekleyen ya da
+    // yanıtı gelen, uzun süredir üstlenilmeyen, yakınında benzeri olan. Yönlendirme durumu bilinmeden kuyruk kurulamaz;
+    // RoutingService kapalıysa HttpRequestException yukarı çıkar (503)
+    public async Task<List<ReviewQueueItemDto>> GetReviewQueueAsync(string organizationCity)
+    {
+        var city = PlaceName.Normalize(organizationCity);
+        var roots = (await _reportRepository.GetRootsWithCityAsync())
+            .Where(report => report.Status != ReportStatus.Resolved && PlaceName.Normalize(report.City) == city)
+            .ToList();
+        var rootIds = roots.Select(report => report.Id).ToList();
+        var routings = await _routingClient.GetSummariesAsync(rootIds);
+        var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
+        var infoRequests = await _reportRepository.GetInfoRequestsAsync(rootIds);
+        var latestInfo = infoRequests
+            .GroupBy(infoRequest => infoRequest.ReportId)
+            .ToDictionary(group => group.Key, group => group.OrderBy(item => item.CreatedAt).Last());
+        var infoImages = await _reportRepository.GetInfoRequestImagesAsync(latestInfo.Values.Select(item => item.Id).ToList());
+        var now = DateTime.UtcNow;
+        var queue = new List<ReviewQueueItemDto>();
+
+        foreach (var report in roots)
+        {
+            var routing = routings.GetValueOrDefault(report.Id) ?? new RoutingDto { State = "Unrouted" };
+            var latest = latestInfo.GetValueOrDefault(report.Id);
+            var duplicates = report.Status == ReportStatus.Pending
+                ? await FindPossibleDuplicatesAsync(report)
+                : new List<PossibleDuplicateDto>();
+            var reasons = ReviewQueue.Reasons(report, routing, latest, duplicates.Count > 0, now);
+
+            if (reasons.Count == 0)
+            {
+                continue;
+            }
+
+            var item = PoolItems.ToDto<ReviewQueueItemDto>(
+                report, linkedCounts.GetValueOrDefault(report.Id), latest is { AnsweredAt: null }, now);
+            item.Reasons = reasons;
+            item.Routing = routing;
+            item.LatestInfoRequest = latest == null
+                ? null
+                : InfoRequestUrls.ToDto(latest, infoImages, InfoRequestUrls.Organization);
+            item.PossibleDuplicates = duplicates;
+            queue.Add(item);
+        }
+
+        return queue
+            .OrderByDescending(item => item.Priority.Score)
+            .ThenBy(item => item.CreatedAt)
+            .ToList();
+    }
+
+    // Otomatik bağlama 30 m'de karar verir; kuyruk biraz daha geniş bakar, kararı insan verir
+    private async Task<List<PossibleDuplicateDto>> FindPossibleDuplicatesAsync(Report report)
+    {
+        if (report.CategoryCode == null)
+        {
+            return new List<PossibleDuplicateDto>();
+        }
+
+        var nearby = await _reportRepository.GetNearbyOpenAsync(
+            report.Location, ReviewQueue.PossibleDuplicateMeters, report.CategoryCode, 6);
+
+        return nearby
+            .Where(item => item.Report.Id != report.Id && item.Report.DuplicateOfReportId == null)
+            .Take(3)
+            .Select(item => new PossibleDuplicateDto
+            {
+                Id = item.Report.Id,
+                DistanceMeters = (int)Math.Round(item.DistanceMeters),
+                CreatedAt = item.Report.CreatedAt
+            })
+            .ToList();
     }
 
     // Kurum yalnızca kendi ilindeki ihbarın fotoğrafını görür; başka ildeki de 404
@@ -626,7 +673,7 @@ public class ReportService : IReportService
             .ToList();
     }
 
-    private static Dictionary<string, string> ParseAnswers(string? answers)
+    internal static Dictionary<string, string> ParseAnswers(string? answers)
     {
         return answers == null
             ? new Dictionary<string, string>()
