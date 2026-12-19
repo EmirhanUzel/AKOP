@@ -12,5 +12,8 @@ public enum CandidateStatus
     Rejected,
 
     // Başka bir kurum üstlendiği için kapandı
-    Closed
+    Closed,
+
+    // İhbar elle başka bir ihbarla birleştirildi; süreç ana ihbar üzerinden ilerler. Ayrılırsa yeniden Proposed olur
+    Withdrawn
 }

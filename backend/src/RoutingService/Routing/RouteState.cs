@@ -22,6 +22,9 @@ public static class RouteStates
     // Bir ihbarın adaylarından genel durum
     public static RouteState From(IReadOnlyCollection<ReportCandidate> candidates)
     {
+        // Geri çekilen adaylar sayılmaz: ihbar birleştirildiyse kendi başına yönlendirilmiş sayılmaz
+        candidates = candidates.Where(candidate => candidate.Status != CandidateStatus.Withdrawn).ToList();
+
         if (candidates.Count == 0)
         {
             return RouteState.Unrouted;

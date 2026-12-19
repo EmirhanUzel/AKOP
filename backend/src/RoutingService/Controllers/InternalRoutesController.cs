@@ -34,6 +34,20 @@ public class InternalRoutesController : ControllerBase
         }
     }
 
+    // ReportService, ihbar elle başka bir ihbarla birleştirilince çağırır
+    [HttpPost("{reportId:guid}/withdraw")]
+    public async Task<IActionResult> Withdraw(Guid reportId)
+    {
+        try
+        {
+            return Ok(await _routeService.WithdrawAsync(reportId));
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(exception.Message);
+        }
+    }
+
     // Örnek: /internal/routes?reportIds=a&reportIds=b
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] List<Guid> reportIds)
