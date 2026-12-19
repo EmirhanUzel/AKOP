@@ -48,6 +48,24 @@ public class InternalRoutesController : ControllerBase
         }
     }
 
+    // Kategori düzeltildi ya da ihbar gruptan ayrıldı; güncel kategori ve konumla sorumlular yeniden bulunur
+    [HttpPost("{reportId:guid}/reroute")]
+    public async Task<IActionResult> Reroute(Guid reportId, [FromBody] RerouteDto dto)
+    {
+        try
+        {
+            return Ok(await _routeService.RerouteAsync(reportId, dto));
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(exception.Message);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Kurum servisine ulaşılamadı.");
+        }
+    }
+
     // Örnek: /internal/routes?reportIds=a&reportIds=b
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] List<Guid> reportIds)

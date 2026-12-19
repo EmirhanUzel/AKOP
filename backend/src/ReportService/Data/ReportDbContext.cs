@@ -20,6 +20,8 @@ public class ReportDbContext : DbContext
 
     public DbSet<ReportInfoRequest> ReportInfoRequests { get; set; } = null!;
 
+    public DbSet<ReportCategoryChange> ReportCategoryChanges { get; set; } = null!;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -127,6 +129,17 @@ public class ReportDbContext : DbContext
                 .HasMaxLength(100);
 
             entity.HasIndex(linkEvent => linkEvent.ReportId);
+        });
+
+        modelBuilder.Entity<ReportCategoryChange>(entity =>
+        {
+            entity.HasKey(change => change.Id);
+            entity.Property(change => change.FromCategoryCode).HasMaxLength(50);
+            entity.Property(change => change.FromSubcategoryCode).HasMaxLength(50);
+            entity.Property(change => change.ToCategoryCode).IsRequired().HasMaxLength(50);
+            entity.Property(change => change.ToSubcategoryCode).HasMaxLength(50);
+            entity.Property(change => change.ByUserId).IsRequired().HasMaxLength(100);
+            entity.HasIndex(change => change.ReportId);
         });
 
         modelBuilder.Entity<ReportInfoRequest>(entity =>

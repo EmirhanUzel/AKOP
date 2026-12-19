@@ -98,6 +98,12 @@ public class RoutingApiFactory : WebApplicationFactory<Program>
 public class FakeInstitutionClient : IInstitutionClient
 {
     public List<ResponsibleOrganization> Responsible { get; set; } = new();
+    public List<DepartmentInfo> Departments { get; set; } = new();
+
+    public Task<List<DepartmentInfo>> GetOwnDepartmentsAsync(string authorizationHeader, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(Departments.ToList());
+    }
     public int Calls { get; private set; }
     public bool Fail { get; set; }
 

@@ -179,6 +179,8 @@ python3 backend/scripts/seed_demo.py
 | `GET /api/Reports/{id}/info-requests` | ikisi | İhbarın ek bilgi talepleri ve yanıtları |
 | `POST /api/Reports/{id}/merge` | OrgManager | İhbarı (grubuyla) başka bir ihbarın grubuna bağla `{ targetReportId }` |
 | `POST /api/Reports/{id}/unlink` | OrgManager | "Benzer değil": bağlı ihbarı gruptan ayır, kendi başına yönlendirilir |
+| `POST /api/Reports/{id}/category` | OrgManager | Kategori düzelt `{ categoryCode, subcategoryCode? }`; grup birlikte değişir, ihbar yeniden yönlendirilir. Üstlenildiyse 409 |
+| `POST /api/Candidates/{id}/department` | OrgManager | İhbarı kurum içinde başka birime aktar `{ departmentId }` (üstlendikten sonra da) |
 | `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar |
 | `POST /api/Candidates/{id}/accept` | OrgManager | Üstlen. Başkası üstlendiyse 409 |
 | `POST /api/Candidates/{id}/reject` | OrgManager | Reddet. Gerekçe en az 10 karakter |
@@ -192,6 +194,7 @@ python3 backend/scripts/seed_demo.py
 | `GET /api/Organizations/responsible?category=&city=&district=` | RoutingService |
 | `POST /internal/routes`, `GET /internal/routes?reportIds=` | ReportService |
 | `POST /internal/routes/{reportId}/withdraw` | ReportService (elle birleştirmede) |
+| `POST /internal/routes/{reportId}/reroute` | ReportService (kategori düzeltme, gruptan ayırma) |
 | `POST /internal/reports/{id}/accepted` | RoutingService |
 
 ### Öncelik

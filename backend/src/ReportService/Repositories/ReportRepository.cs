@@ -145,6 +145,11 @@ public class ReportRepository : IReportRepository
         _reportDbContext.ReportLinkEvents.Add(linkEvent);
     }
 
+    public void AddCategoryChange(ReportCategoryChange change)
+    {
+        _reportDbContext.ReportCategoryChanges.Add(change);
+    }
+
     public void AddInfoRequest(ReportInfoRequest infoRequest)
     {
         _reportDbContext.ReportInfoRequests.Add(infoRequest);

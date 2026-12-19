@@ -33,20 +33,6 @@ public class RouteService : IRouteService
 
         if (existing.Count > 0)
         {
-            // Birleştirilmiş ihbar ayrıldı: geri çekilen adaylar yeniden değerlendirmeye açılır; ret kararları olduğu gibi kalır
-            if (existing.Any(candidate => candidate.Status == CandidateStatus.Withdrawn))
-            {
-                var reopened = await _candidateRepository.GetByReportIdForUpdateAsync(dto.ReportId);
-
-                foreach (var candidate in reopened.Where(candidate => candidate.Status == CandidateStatus.Withdrawn))
-                {
-                    candidate.Status = CandidateStatus.Proposed;
-                }
-
-                await _candidateRepository.SaveChangesAsync();
-                return ToSummary(dto.ReportId, reopened);
-            }
-
             return ToSummary(dto.ReportId, existing);
         }
 
@@ -121,6 +107,107 @@ public class RouteService : IRouteService
         await _candidateRepository.SaveChangesAsync();
 
         return ToSummary(reportId, candidates);
+    }
+
+    // Kategori düzeltildi ya da ihbar gruptan ayrıldı: sorumlu kurumlar güncel bilgilerle yeniden bulunur.
+    // - Yine sorumlu olan kurumun adayı kalır (birimi güncellenir); geri çekilmişse yeniden açılır
+    // - Artık sorumlu olmayan kurumun adayı geri çekilir
+    // - Yeni sorumlu kurum aday olur
+    // Bir kurum üstlendiyse hiçbir şey değişmez (409)
+    public async Task<RouteSummaryDto> RerouteAsync(Guid reportId, RerouteDto dto)
+    {
+        var candidates = await _candidateRepository.GetByReportIdForUpdateAsync(reportId);
+        var accepted = candidates.FirstOrDefault(candidate => candidate.Status == CandidateStatus.Accepted);
+
+        if (accepted != null)
+        {
+            throw new InvalidOperationException($"Bu ihbarı {accepted.OrganizationName} üstlendi; yeniden yönlendirilemez.");
+        }
+
+        var responsible = string.IsNullOrWhiteSpace(dto.CategoryCode) || string.IsNullOrWhiteSpace(dto.City)
+            ? new List<ResponsibleOrganization>()
+            : await _institutionClient.GetResponsibleAsync(dto.CategoryCode, dto.City, dto.District);
+        var byOrganization = responsible
+            .GroupBy(organization => organization.OrganizationId)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        foreach (var candidate in candidates)
+        {
+            var oldDepartment = candidate.DepartmentName;
+            var oldStatus = candidate.Status;
+
+            if (byOrganization.TryGetValue(candidate.OrganizationId, out var organization))
+            {
+                candidate.DepartmentId = organization.DepartmentId;
+                candidate.DepartmentName = organization.DepartmentName;
+
+                if (candidate.Status is CandidateStatus.Withdrawn or CandidateStatus.Closed
+                    || (candidate.Status == CandidateStatus.Rejected && dto.ReopenRejected))
+                {
+                    candidate.Status = CandidateStatus.Proposed;
+                }
+            }
+            else
+            {
+                candidate.Status = CandidateStatus.Withdrawn;
+            }
+
+            if (candidate.Status != oldStatus || candidate.DepartmentName != oldDepartment)
+            {
+                _candidateRepository.AddDecision(new RoutingDecision
+                {
+                    CandidateId = candidate.Id,
+                    Decision = DecisionType.Rerouted,
+                    Note = Describe(oldStatus, oldDepartment, candidate),
+                    DecidedByUserId = dto.ByUserId
+                });
+            }
+        }
+
+        var existingOrganizations = candidates.Select(candidate => candidate.OrganizationId).ToHashSet();
+
+        foreach (var organization in responsible.Where(organization => !existingOrganizations.Contains(organization.OrganizationId)))
+        {
+            var candidate = new ReportCandidate
+            {
+                ReportId = reportId,
+                OrganizationId = organization.OrganizationId,
+                OrganizationName = organization.OrganizationName,
+                DepartmentId = organization.DepartmentId,
+                DepartmentName = organization.DepartmentName
+            };
+
+            candidates.Add(candidate);
+            _candidateRepository.AddCandidate(candidate);
+        }
+
+        // shortcut: bu sırada bir kurum üstlenirse yeniden yönlendirme onu ezebilir; iki işlem de kurum yöneticisinin elinde ve nadir
+        await _candidateRepository.SaveChangesAsync();
+
+        _logger.LogInformation(
+            "İhbar {ReportId} yeniden yönlendirildi: {Category}, {City}/{District}, {Count} sorumlu kurum",
+            reportId, dto.CategoryCode, dto.City, dto.District, responsible.Count);
+
+        return ToSummary(reportId, candidates);
+    }
+
+    private static string Describe(CandidateStatus oldStatus, string oldDepartment, ReportCandidate candidate)
+    {
+        var changes = new List<string>();
+
+        if (oldStatus != candidate.Status)
+        {
+            changes.Add($"{oldStatus} → {candidate.Status}");
+        }
+
+        if (oldDepartment != candidate.DepartmentName)
+        {
+            changes.Add($"{oldDepartment} → {candidate.DepartmentName}");
+        }
+
+        var note = string.Join("; ", changes);
+
+        return note.Length > 300 ? note[..300] : note;
     }
 
     public static RouteSummaryDto ToSummary(Guid reportId, IReadOnlyCollection<ReportCandidate> candidates)

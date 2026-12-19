@@ -123,7 +123,8 @@ public class ReportReviewServiceTests
         Assert.Equal(linked.Id, result.RootReportId);
         Assert.Equal(1, result.ReportCount);
         Assert.Null(linked.DuplicateOfReportId);
-        Assert.Equal(new[] { linked.Id }, _routing.Routed);
+        Assert.Equal(linked.Id, Assert.Single(_routing.Rerouted).ReportId);
+        Assert.False(_routing.Rerouted[0].ReopenRejected);
         Assert.Equal(ReportLinkAction.Unlinked, Assert.Single(_repository.Events).Action);
     }
 
@@ -147,6 +148,90 @@ public class ReportReviewServiceTests
         Assert.Null(linked.DuplicateOfReportId);
     }
 
+    [Fact]
+    public async Task ChangeCategory_UpdatesGroup_ReroutesRoot_KeepsSharedAnswers()
+    {
+        var root = Add("WASTE");
+        root.SubcategoryCode = null;
+        root.Answers = "{\"SAFETY_RISK\":\"NONE\",\"WASTE_AMOUNT\":\"LARGE\"}";
+        var linked = Add("WASTE", rootId: root.Id);
+
+        var result = await _service.ChangeCategoryAsync(root.Id, "ROAD_DAMAGE", "POTHOLE", Ankara);
+
+        Assert.Equal(2, result.UpdatedReportCount);
+        Assert.Equal("ROAD_DAMAGE", root.CategoryCode);
+        Assert.Equal("POTHOLE", root.SubcategoryCode);
+        Assert.Equal("ROAD_DAMAGE", linked.CategoryCode);
+        var reroute = Assert.Single(_routing.Rerouted);
+        Assert.Equal((root.Id, "ROAD_DAMAGE", true), reroute);
+        Assert.Equal(2, _repository.CategoryChanges.Count);
+        Assert.Equal("WASTE", _repository.CategoryChanges[0].FromCategoryCode);
+        Assert.Equal(ReportReviewService.KeepValidAnswers(
+            "{\"SAFETY_RISK\":\"NONE\",\"WASTE_AMOUNT\":\"LARGE\"}", "ROAD_DAMAGE"), root.Answers);
+    }
+
+    [Fact]
+    public void KeepValidAnswers_DropsQuestionsOfOldCategory()
+    {
+        var questions = ReportService.Constants.ReportQuestions.For("ROAD_DAMAGE");
+        var shared = questions.First();
+        var json = $"{{\"{shared.Code}\":\"{shared.Options.First().Code}\",\"NOT_A_QUESTION\":\"X\"}}";
+
+        var kept = ReportReviewService.KeepValidAnswers(json, "ROAD_DAMAGE");
+
+        Assert.Contains(shared.Code, kept);
+        Assert.DoesNotContain("NOT_A_QUESTION", kept);
+        Assert.Null(ReportReviewService.KeepValidAnswers("{\"NOT_A_QUESTION\":\"X\"}", "ROAD_DAMAGE"));
+    }
+
+    [Fact]
+    public async Task ChangeCategory_LinkedReport_Is400()
+    {
+        var root = Add("WASTE");
+        var linked = Add("WASTE", rootId: root.Id);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.ChangeCategoryAsync(linked.Id, "ROAD_DAMAGE", null, Ankara));
+    }
+
+    [Theory]
+    [InlineData("NOT_A_CATEGORY", null)]
+    [InlineData("ROAD_DAMAGE", "OVERFLOWING_BIN")]
+    [InlineData("WASTE", null)]
+    public async Task ChangeCategory_InvalidOrSame_Is400(string category, string? subcategory)
+    {
+        var report = Add("WASTE");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.ChangeCategoryAsync(report.Id, category, subcategory, Ankara));
+        Assert.Empty(_routing.Rerouted);
+    }
+
+    [Fact]
+    public async Task ChangeCategory_Accepted_Is409_NothingChanges()
+    {
+        var report = Add("WASTE");
+        _routing.RerouteConflict = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ChangeCategoryAsync(report.Id, "ROAD_DAMAGE", null, Ankara));
+        Assert.Equal("WASTE", report.CategoryCode);
+        Assert.Equal(0, _repository.Saves);
+    }
+
+    [Fact]
+    public async Task ChangeCategory_Resolved_Is409()
+    {
+        var report = Add("WASTE", status: ReportStatus.Resolved);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ChangeCategoryAsync(report.Id, "ROAD_DAMAGE", null, Ankara));
+    }
+
+    [Fact]
+    public async Task ChangeCategory_OtherCity_IsNotFound()
+    {
+        var report = Add("WASTE", city: "İzmir");
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.ChangeCategoryAsync(report.Id, "ROAD_DAMAGE", null, Ankara));
+    }
+
     private class FakeRoutingClient : IRoutingClient
     {
         public List<Guid> Withdrawn { get; } = new();
@@ -163,6 +248,26 @@ public class ReportReviewServiceTests
 
             Withdrawn.Add(reportId);
             return Task.CompletedTask;
+        }
+
+        public List<(Guid ReportId, string? Category, bool ReopenRejected)> Rerouted { get; } = new();
+        public bool RerouteConflict { get; set; }
+
+        public Task<RoutingDto> RerouteAsync(
+            Guid reportId, string? categoryCode, string? city, string? district, bool reopenRejected, string byUserId)
+        {
+            if (RerouteConflict)
+            {
+                throw new InvalidOperationException("Bu ihbarı X üstlendi.");
+            }
+
+            if (RouteFails)
+            {
+                throw new HttpRequestException("kapalı");
+            }
+
+            Rerouted.Add((reportId, categoryCode, reopenRejected));
+            return Task.FromResult(new RoutingDto { State = "Proposed" });
         }
 
         public Task<RoutingDto> RouteAsync(Guid reportId, string? categoryCode, string? city, string? district)
@@ -191,6 +296,8 @@ public class ReportReviewServiceTests
         public Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId) => Task.FromResult(Reports.Where(r => r.DuplicateOfReportId == rootReportId).ToList());
         public Task<int> CountLinkedAsync(Guid rootReportId) => Task.FromResult(Reports.Count(r => r.DuplicateOfReportId == rootReportId));
         public void AddLinkEvent(ReportLinkEvent linkEvent) => Events.Add(linkEvent);
+        public List<ReportCategoryChange> CategoryChanges { get; } = new();
+        public void AddCategoryChange(ReportCategoryChange change) => CategoryChanges.Add(change);
         public Task SaveChangesAsync()
         {
             if (FailNextSave)

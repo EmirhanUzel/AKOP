@@ -14,6 +14,7 @@ public enum CandidateStatus
     // Başka bir kurum üstlendiği için kapandı
     Closed,
 
-    // İhbar elle başka bir ihbarla birleştirildi; süreç ana ihbar üzerinden ilerler. Ayrılırsa yeniden Proposed olur
+    // Kurum artık bu ihbarın adayı değil: ihbar başka bir ihbarla birleştirildi ya da kategorisi düzeltildi ve kurum yeni
+    // kategoriden sorumlu değil. Yeniden yönlendirmede kurum yine sorumluysa Proposed olur
     Withdrawn
 }
