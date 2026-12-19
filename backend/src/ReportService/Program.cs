@@ -44,6 +44,7 @@ builder.Services.AddDbContext<ReportDbContext>(options =>
 builder.Services.AddScoped<IReportRepository, ReportRepository>();
 builder.Services.AddScoped<IReportService, ReportService.Services.ReportService>();
 builder.Services.AddScoped<IReportReviewService, ReportReviewService>();
+builder.Services.AddScoped<IInfoRequestService, InfoRequestService>();
 
 // Fotoğraf dosyaları (şimdilik disk; ileride S3 uyumlu depolama)
 builder.Services.AddSingleton<IFileStorage, DiskFileStorage>();

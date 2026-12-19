@@ -1,5 +1,3 @@
-using System.Security.Claims;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -40,26 +38,12 @@ public class ReportReviewController : ControllerBase
 
     private async Task<IActionResult> Review(Func<Reviewer, Task<ReportGroupDto>> action)
     {
-        OrganizationInfo? organization;
+        var (reviewer, error) = await CurrentOrganization.ResolveAsync(this, _organizationClient);
 
-        try
+        if (reviewer == null)
         {
-            organization = await _organizationClient.GetCurrentAsync(Request.Headers.Authorization.ToString());
+            return error!;
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Kurum bilgisi alınamadı.");
-        }
-
-        if (organization == null)
-        {
-            return Forbid();
-        }
-
-        var reviewer = new Reviewer(
-            User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "",
-            organization.Id,
-            organization.City);
 
         try
         {

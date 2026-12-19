@@ -15,10 +15,12 @@ namespace ReportService.Controllers;
 public class ReportsController : ControllerBase
 {
     private readonly IReportService _reportService;
+    private readonly IInfoRequestService _infoRequestService;
 
-    public ReportsController(IReportService reportService)
+    public ReportsController(IReportService reportService, IInfoRequestService infoRequestService)
     {
         _reportService = reportService;
+        _infoRequestService = infoRequestService;
     }
 
     [HttpPost]
@@ -80,6 +82,38 @@ public class ReportsController : ControllerBase
         }
 
         return Ok(result);
+    }
+
+    // Kurumun ek bilgi talebine yanıt: metin zorunlu, en fazla 3 fotoğraf isteğe bağlı
+    [HttpPost("{reportId:guid}/info-requests/{infoRequestId:guid}/answer")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(InfoRequestLimits.MaxRequestSizeBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = InfoRequestLimits.MaxRequestSizeBytes)]
+    public async Task<IActionResult> AnswerInfoRequest(Guid reportId, Guid infoRequestId, [FromForm] AnswerInfoRequestDto dto)
+    {
+        var citizenId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(citizenId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            return Ok(await _infoRequestService.AnswerAsync(reportId, infoRequestId, citizenId, dto));
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return NotFound(exception.Message);
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(exception.Message);
+        }
     }
 
     [HttpGet("{reportId:guid}/images/{imageId:guid}")]

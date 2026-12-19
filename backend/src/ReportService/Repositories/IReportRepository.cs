@@ -21,5 +21,12 @@ public interface IReportRepository
     Task<Report?> GetForUpdateAsync(Guid reportId);
     Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId);
     void AddLinkEvent(ReportLinkEvent linkEvent);
+    void AddInfoRequest(ReportInfoRequest infoRequest);
+    void AddImage(ReportImage image);
+    Task<bool> HasOpenInfoRequestAsync(Guid reportId);
+    Task<List<ReportInfoRequest>> GetInfoRequestsAsync(IReadOnlyCollection<Guid> reportIds);
+    Task<ReportInfoRequest?> GetInfoRequestForUpdateAsync(Guid reportId, Guid infoRequestId);
+    Task<List<ReportImage>> GetInfoRequestImagesAsync(IReadOnlyCollection<Guid> infoRequestIds);
+    Task<ReportImage?> GetImageAsync(Guid reportId, Guid imageId);
     Task SaveChangesAsync();
 }
