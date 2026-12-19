@@ -352,23 +352,226 @@ public class RoutingApiTests : IDisposable
         Assert.Equal("Withdrawn", (await Mine(Buyuksehir)).Single().Status);
 
         // Ayrılınca yalnızca geri çekilen aday açılır
-        await Route(reportId);
+        await Reroute(reportId, "ROAD_DAMAGE", reopenRejected: false);
 
         Assert.Equal("Rejected", (await Mine(Cankaya)).Single().Status);
         Assert.Equal("Proposed", (await Mine(Buyuksehir)).Single().Status);
     }
 
+    private async Task<HttpResponseMessage> RerouteRaw(Guid reportId, string category, bool reopenRejected = true)
+    {
+        return await _factory.ServiceClient().PostAsJsonAsync($"/internal/routes/{reportId}/reroute", new
+        {
+            categoryCode = category,
+            city = "Ankara",
+            district = "Çankaya",
+            reopenRejected,
+            byUserId = "user-1"
+        });
+    }
+
+    private async Task<RouteSummaryDto> Reroute(Guid reportId, string category, bool reopenRejected = true)
+    {
+        var response = await RerouteRaw(reportId, category, reopenRejected);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<RouteSummaryDto>())!;
+    }
+
+    private static readonly Guid CankayaTemizlik = Guid.NewGuid();
+
+    // Çöp: Çankaya'nın Temizlik birimi sorumlu, Büyükşehir değil
+    private void WasteIsCankayaOnly()
+    {
+        _factory.Institution.Responsible = new()
+        {
+            new ResponsibleOrganization(Cankaya, "Çankaya Belediyesi", CankayaTemizlik, "Temizlik İşleri Müdürlüğü")
+        };
+    }
+
     [Fact]
-    public async Task RouteAgain_AfterWithdraw_RestoresCandidates()
+    public async Task Reroute_AfterWithdraw_RestoresCandidates()
     {
         var reportId = Guid.NewGuid();
         await Route(reportId);
         await Withdraw(reportId);
 
-        var summary = await Route(reportId);
+        var summary = await Reroute(reportId, "ROAD_DAMAGE", reopenRejected: false);
 
         Assert.Equal("Proposed", summary.State);
         Assert.Equal(2, summary.Organizations.Count);
-        Assert.Equal(1, _factory.Institution.Calls);
+    }
+
+    [Fact]
+    public async Task Reroute_NeverRoutedReport_ProposesResponsible()
+    {
+        var summary = await Reroute(Guid.NewGuid(), "ROAD_DAMAGE", reopenRejected: false);
+
+        Assert.Equal("Proposed", summary.State);
+        Assert.Equal(2, summary.Organizations.Count);
+    }
+
+    [Fact]
+    public async Task Reroute_NewCategory_ChangesDepartment_AndWithdrawsOthers()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        WasteIsCankayaOnly();
+
+        var summary = await Reroute(reportId, "WASTE");
+
+        var organization = Assert.Single(summary.Organizations);
+        Assert.Equal("Temizlik İşleri Müdürlüğü", organization.DepartmentName);
+        Assert.Equal("Proposed", summary.State);
+        Assert.Equal("Withdrawn", (await Mine(Buyuksehir)).Single().Status);
+        Assert.Equal("Temizlik İşleri Müdürlüğü", (await Mine(Cankaya)).Single().DepartmentName);
+    }
+
+    [Fact]
+    public async Task Reroute_NewCategory_ReopensRejectionOfStillResponsible()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        await Reject(Cankaya, (await Mine(Cankaya)).Single().Id, "Yol bize ait değil, çöp ise bakarız.");
+        WasteIsCankayaOnly();
+
+        await Reroute(reportId, "WASTE");
+
+        Assert.Equal("Proposed", (await Mine(Cankaya)).Single().Status);
+    }
+
+    [Fact]
+    public async Task Reroute_AddsNewOrganization()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        var aski = Guid.NewGuid();
+        _factory.Institution.Responsible = new()
+        {
+            new ResponsibleOrganization(aski, "ASKİ", Guid.NewGuid(), "Şebeke Dairesi")
+        };
+
+        var summary = await Reroute(reportId, "WATER_LEAK");
+
+        Assert.Equal("ASKİ", Assert.Single(summary.Organizations).Name);
+        Assert.Equal("Proposed", (await Mine(aski)).Single().Status);
+    }
+
+    [Fact]
+    public async Task Reroute_NoResponsible_IsUnrouted()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        _factory.Institution.Responsible = new();
+
+        var summary = await Reroute(reportId, "OTHER");
+
+        Assert.Equal("Unrouted", summary.State);
+        Assert.Empty(summary.Organizations);
+    }
+
+    [Fact]
+    public async Task Reroute_AfterAccept_Is409_NothingChanges()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        await Accept(Cankaya, (await Mine(Cankaya)).Single().Id);
+        WasteIsCankayaOnly();
+
+        var response = await RerouteRaw(reportId, "WASTE");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Fen İşleri Müdürlüğü", (await Mine(Cankaya)).Single().DepartmentName);
+    }
+
+    [Fact]
+    public async Task Reroute_InstitutionDown_Is503()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        _factory.Institution.Fail = true;
+
+        var response = await RerouteRaw(reportId, "WASTE");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    private Task<HttpResponseMessage> ChangeDepartment(Guid organizationId, Guid candidateId, Guid departmentId, string role = "OrgManager")
+    {
+        return _factory.UserClient(role, organizationId)
+            .PostAsJsonAsync($"/api/Candidates/{candidateId}/department", new { departmentId });
+    }
+
+    [Fact]
+    public async Task ChangeDepartment_MovesToOwnDepartment()
+    {
+        await Route(Guid.NewGuid());
+        var candidate = (await Mine(Cankaya)).Single();
+        _factory.Institution.Departments = new() { new DepartmentInfo(CankayaTemizlik, "Temizlik İşleri Müdürlüğü") };
+
+        var response = await ChangeDepartment(Cankaya, candidate.Id, CankayaTemizlik);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Temizlik İşleri Müdürlüğü", (await Mine(Cankaya)).Single().DepartmentName);
+        Assert.Equal("Proposed", (await Mine(Cankaya)).Single().Status);
+    }
+
+    [Fact]
+    public async Task ChangeDepartment_AfterAccept_IsAllowed()
+    {
+        await Route(Guid.NewGuid());
+        var candidate = (await Mine(Cankaya)).Single();
+        await Accept(Cankaya, candidate.Id);
+        _factory.Institution.Departments = new() { new DepartmentInfo(CankayaTemizlik, "Temizlik İşleri Müdürlüğü") };
+
+        var response = await ChangeDepartment(Cankaya, candidate.Id, CankayaTemizlik);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Accepted", (await Mine(Cankaya)).Single().Status);
+    }
+
+    [Fact]
+    public async Task ChangeDepartment_UnknownDepartment_Is400()
+    {
+        await Route(Guid.NewGuid());
+        var candidate = (await Mine(Cankaya)).Single();
+        _factory.Institution.Departments = new();
+
+        var response = await ChangeDepartment(Cankaya, candidate.Id, Guid.NewGuid());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangeDepartment_OtherOrganizationsCandidate_Is404()
+    {
+        await Route(Guid.NewGuid());
+        var candidate = (await Mine(Cankaya)).Single();
+
+        var response = await ChangeDepartment(Buyuksehir, candidate.Id, CankayaTemizlik);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangeDepartment_ClosedCandidate_Is409()
+    {
+        await Route(Guid.NewGuid());
+        await Accept(Cankaya, (await Mine(Cankaya)).Single().Id);
+        var closed = (await Mine(Buyuksehir)).Single();
+
+        var response = await ChangeDepartment(Buyuksehir, closed.Id, Guid.NewGuid());
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangeDepartment_FieldStaff_Is403()
+    {
+        await Route(Guid.NewGuid());
+        var candidate = (await Mine(Cankaya)).Single();
+
+        var response = await ChangeDepartment(Cankaya, candidate.Id, CankayaTemizlik, "FieldStaff");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 }

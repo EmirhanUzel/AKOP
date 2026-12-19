@@ -9,4 +9,5 @@ public interface IReportReviewService
 {
     Task<ReportGroupDto> MergeAsync(Guid reportId, Guid targetReportId, Reviewer reviewer);
     Task<ReportGroupDto> UnlinkAsync(Guid reportId, Reviewer reviewer);
+    Task<CategoryChangeResultDto> ChangeCategoryAsync(Guid reportId, string categoryCode, string? subcategoryCode, Reviewer reviewer);
 }

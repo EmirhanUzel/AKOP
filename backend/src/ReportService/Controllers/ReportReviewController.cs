@@ -36,7 +36,14 @@ public class ReportReviewController : ControllerBase
         return Review(reviewer => _reviewService.UnlinkAsync(reportId, reviewer));
     }
 
-    private async Task<IActionResult> Review(Func<Reviewer, Task<ReportGroupDto>> action)
+    // Yanlış kategoriyi düzelt; ihbar yeni kategoriye göre yeniden yönlendirilir
+    [HttpPost("{reportId:guid}/category")]
+    public Task<IActionResult> ChangeCategory(Guid reportId, [FromBody] ChangeCategoryDto dto)
+    {
+        return Review(reviewer => _reviewService.ChangeCategoryAsync(reportId, dto.CategoryCode, dto.SubcategoryCode, reviewer));
+    }
+
+    private async Task<IActionResult> Review<T>(Func<Reviewer, Task<T>> action)
     {
         var (reviewer, error) = await CurrentOrganization.ResolveAsync(this, _organizationClient);
 

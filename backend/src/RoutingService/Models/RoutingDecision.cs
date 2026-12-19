@@ -13,6 +13,9 @@ public class RoutingDecision
     // Yalnızca retlerde; vatandaşa dönmez (kurum personelinin serbest metni)
     public string? RejectReason { get; set; }
 
+    // Yeniden yönlendirme ve birim değişikliğinde ne değişti, örnek: "Fen İşleri Müdürlüğü → Temizlik İşleri Müdürlüğü"
+    public string? Note { get; set; }
+
     public string DecidedByUserId { get; set; } = "";
     public DateTime DecidedAt { get; set; } = DateTime.UtcNow;
 }

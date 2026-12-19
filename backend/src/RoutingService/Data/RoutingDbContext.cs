@@ -60,6 +60,9 @@ public class RoutingDbContext : DbContext
             entity.Property(decision => decision.RejectReason)
                 .HasMaxLength(1000);
 
+            entity.Property(decision => decision.Note)
+                .HasMaxLength(300);
+
             entity.Property(decision => decision.DecidedByUserId)
                 .IsRequired()
                 .HasMaxLength(100);
