@@ -37,6 +37,12 @@ public class ReportResponseDto
 
     // Hangi kuruma yönlendirildi, üstlenen var mı. Bağlı ihbarda ana ihbarınki; RoutingService'e ulaşılamazsa null
     public RoutingDto? Routing { get; set; }
+
+    // Kurum ek bilgi istediyse true; vatandaş yanıtlayana kadar "Ek bilgi bekleniyor" gösterilir. Durum (Status) değişmez
+    public bool AwaitingInfo { get; set; }
+
+    // Bu ihbara gelen ek bilgi talepleri ve yanıtları, eskiden yeniye
+    public List<InfoRequestDto> InfoRequests { get; set; } = new();
 }
 
 public class PriorityDto

@@ -26,22 +26,33 @@ public class PoolController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get()
     {
-        OrganizationInfo? organization;
+        var (reviewer, error) = await CurrentOrganization.ResolveAsync(this, _organizationClient);
 
-        try
+        if (reviewer == null)
         {
-            organization = await _organizationClient.GetCurrentAsync(Request.Headers.Authorization.ToString());
-        }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Kurum bilgisi alınamadı.");
+            return error!;
         }
 
-        if (organization == null)
+        return Ok(await _reportService.GetPoolAsync(reviewer.City));
+    }
+
+    [HttpGet("{reportId:guid}/images/{imageId:guid}")]
+    public async Task<IActionResult> GetImage(Guid reportId, Guid imageId)
+    {
+        var (reviewer, error) = await CurrentOrganization.ResolveAsync(this, _organizationClient);
+
+        if (reviewer == null)
         {
-            return Forbid();
+            return error!;
         }
 
-        return Ok(await _reportService.GetPoolAsync(organization.City));
+        var image = await _reportService.GetPoolImageAsync(reportId, imageId, reviewer.City);
+
+        if (image == null)
+        {
+            return NotFound();
+        }
+
+        return File(image.Content, image.ContentType);
     }
 }

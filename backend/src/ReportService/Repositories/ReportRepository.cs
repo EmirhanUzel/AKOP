@@ -103,6 +103,7 @@ public class ReportRepository : IReportRepository
     {
         return await _reportDbContext.Reports
             .AsNoTracking()
+            .Include(report => report.Images)
             .Where(report => report.DuplicateOfReportId == null && report.City != null)
             .ToListAsync();
     }
@@ -142,6 +143,64 @@ public class ReportRepository : IReportRepository
     public void AddLinkEvent(ReportLinkEvent linkEvent)
     {
         _reportDbContext.ReportLinkEvents.Add(linkEvent);
+    }
+
+    public void AddInfoRequest(ReportInfoRequest infoRequest)
+    {
+        _reportDbContext.ReportInfoRequests.Add(infoRequest);
+    }
+
+    public void AddImage(ReportImage image)
+    {
+        _reportDbContext.ReportImages.Add(image);
+    }
+
+    public async Task<bool> HasOpenInfoRequestAsync(Guid reportId)
+    {
+        return await _reportDbContext.ReportInfoRequests
+            .AnyAsync(infoRequest => infoRequest.ReportId == reportId && infoRequest.AnsweredAt == null);
+    }
+
+    public async Task<List<ReportInfoRequest>> GetInfoRequestsAsync(IReadOnlyCollection<Guid> reportIds)
+    {
+        if (reportIds.Count == 0)
+        {
+            return new List<ReportInfoRequest>();
+        }
+
+        return await _reportDbContext.ReportInfoRequests
+            .AsNoTracking()
+            .Where(infoRequest => reportIds.Contains(infoRequest.ReportId))
+            .OrderBy(infoRequest => infoRequest.CreatedAt)
+            .ToListAsync();
+    }
+
+    public async Task<ReportInfoRequest?> GetInfoRequestForUpdateAsync(Guid reportId, Guid infoRequestId)
+    {
+        return await _reportDbContext.ReportInfoRequests
+            .FirstOrDefaultAsync(infoRequest => infoRequest.Id == infoRequestId && infoRequest.ReportId == reportId);
+    }
+
+    public async Task<List<ReportImage>> GetInfoRequestImagesAsync(IReadOnlyCollection<Guid> infoRequestIds)
+    {
+        if (infoRequestIds.Count == 0)
+        {
+            return new List<ReportImage>();
+        }
+
+        return await _reportDbContext.ReportImages
+            .AsNoTracking()
+            .Where(image => image.InfoRequestId != null && infoRequestIds.Contains(image.InfoRequestId.Value))
+            .OrderBy(image => image.CreatedAt)
+            .ToListAsync();
+    }
+
+    // Sahiplik kontrolü yapmaz; kurumun il yetkisi serviste denetlenir
+    public async Task<ReportImage?> GetImageAsync(Guid reportId, Guid imageId)
+    {
+        return await _reportDbContext.ReportImages
+            .AsNoTracking()
+            .FirstOrDefaultAsync(image => image.Id == imageId && image.ReportId == reportId);
     }
 
     public async Task SaveChangesAsync()

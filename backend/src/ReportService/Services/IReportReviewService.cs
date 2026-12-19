@@ -3,7 +3,7 @@ using ReportService.DTOs;
 namespace ReportService.Services;
 
 // İşlemi yapan kurum yöneticisi; City, kurumun yetkili olduğu il
-public record Reviewer(string UserId, Guid OrganizationId, string City);
+public record Reviewer(string UserId, Guid OrganizationId, string City, string OrganizationName = "");
 
 public interface IReportReviewService
 {

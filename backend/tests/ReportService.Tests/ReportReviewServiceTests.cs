@@ -181,7 +181,7 @@ public class ReportReviewServiceTests
     }
 
     // Yalnızca inceleme servisinin kullandığı üyeler; gerisi testte çağrılmaz
-    private class FakeReportRepository : IReportRepository
+    internal class FakeReportRepository : IReportRepository
     {
         public List<Report> Reports { get; } = new();
         public List<ReportLinkEvent> Events { get; } = new();
@@ -191,18 +191,41 @@ public class ReportReviewServiceTests
         public Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId) => Task.FromResult(Reports.Where(r => r.DuplicateOfReportId == rootReportId).ToList());
         public Task<int> CountLinkedAsync(Guid rootReportId) => Task.FromResult(Reports.Count(r => r.DuplicateOfReportId == rootReportId));
         public void AddLinkEvent(ReportLinkEvent linkEvent) => Events.Add(linkEvent);
-        public Task SaveChangesAsync() { Saves++; return Task.CompletedTask; }
+        public Task SaveChangesAsync()
+        {
+            if (FailNextSave)
+            {
+                FailNextSave = false;
+                throw new InvalidOperationException("kayıt hatası");
+            }
+
+            Saves++;
+            return Task.CompletedTask;
+        }
 
         public Task AddAsync(Report report) => throw new NotSupportedException();
         public Task<List<Report>> GetByCitizenIdAsync(string citizenId) => throw new NotSupportedException();
         public Task<Report?> GetCitizenReportAsync(Guid reportId, string citizenId) => throw new NotSupportedException();
         public Task<ReportImage?> GetCitizenImageAsync(Guid reportId, Guid imageId, string citizenId) => throw new NotSupportedException();
         public Task<List<NearbyReport>> GetNearbyOpenAsync(Point point, double radiusMeters, string? categoryCode, int limit) => throw new NotSupportedException();
-        public Task<Report?> GetByIdAsync(Guid reportId) => throw new NotSupportedException();
+        public Task<Report?> GetByIdAsync(Guid reportId) => GetForUpdateAsync(reportId);
         public Task<Dictionary<Guid, int>> CountLinkedAsync(IReadOnlyCollection<Guid> rootReportIds) => throw new NotSupportedException();
         public Task<Dictionary<Guid, Report>> GetByIdsAsync(IReadOnlyCollection<Guid> reportIds) => throw new NotSupportedException();
         public Task<List<float[]>> GetGroupEmbeddingsAsync(Guid rootReportId) => throw new NotSupportedException();
         public Task<List<Report>> GetRootsWithCityAsync() => throw new NotSupportedException();
         public Task<bool> MarkInProgressAsync(Guid reportId) => throw new NotSupportedException();
+
+        // Ek bilgi talepleri
+        public List<ReportInfoRequest> InfoRequests { get; } = new();
+        public List<ReportImage> Images { get; } = new();
+        public bool FailNextSave { get; set; }
+
+                public void AddInfoRequest(ReportInfoRequest infoRequest) => InfoRequests.Add(infoRequest);
+        public void AddImage(ReportImage image) => Images.Add(image);
+        public Task<bool> HasOpenInfoRequestAsync(Guid reportId) => Task.FromResult(InfoRequests.Any(r => r.ReportId == reportId && r.AnsweredAt == null));
+        public Task<List<ReportInfoRequest>> GetInfoRequestsAsync(IReadOnlyCollection<Guid> reportIds) => Task.FromResult(InfoRequests.Where(r => reportIds.Contains(r.ReportId)).ToList());
+        public Task<ReportInfoRequest?> GetInfoRequestForUpdateAsync(Guid reportId, Guid infoRequestId) => Task.FromResult(InfoRequests.FirstOrDefault(r => r.Id == infoRequestId && r.ReportId == reportId));
+        public Task<List<ReportImage>> GetInfoRequestImagesAsync(IReadOnlyCollection<Guid> infoRequestIds) => Task.FromResult(Images.Where(i => i.InfoRequestId != null && infoRequestIds.Contains(i.InfoRequestId.Value)).ToList());
+        public Task<ReportImage?> GetImageAsync(Guid reportId, Guid imageId) => Task.FromResult(Images.FirstOrDefault(i => i.Id == imageId && i.ReportId == reportId));
     }
 }

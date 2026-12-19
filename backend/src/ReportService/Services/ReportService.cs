@@ -85,7 +85,8 @@ public class ReportService : IReportService
 
         var answers = ValidateAnswers(dto.Answers, categoryCode);
 
-        var formats = await ValidateImagesAsync(dto.Files);
+        var formats = await ReportImageValidator.ValidateAsync(
+            dto.Files, ReportImageLimits.MinCount, ReportImageLimits.MaxCount);
 
         var report = new Report
         {
@@ -406,42 +407,6 @@ public class ReportService : IReportService
         return answers;
     }
 
-    // Hiçbir dosya diske yazılmadan önce hepsi kontrol edilir
-    private static async Task<List<ImageFormat>> ValidateImagesAsync(List<IFormFile> files)
-    {
-        if (files.Count < ReportImageLimits.MinCount || files.Count > ReportImageLimits.MaxCount)
-        {
-            throw new ArgumentException(
-                $"İhbara {ReportImageLimits.MinCount} ile {ReportImageLimits.MaxCount} arasında fotoğraf eklenmelidir.");
-        }
-
-        var formats = new List<ImageFormat>();
-
-        foreach (var file in files)
-        {
-            if (file.Length == 0 || file.Length > ReportImageLimits.MaxFileSizeBytes)
-            {
-                throw new ArgumentException("Her fotoğraf en fazla 10 MB olabilir.");
-            }
-
-            await using var stream = file.OpenReadStream();
-            var format = await ImageFormatDetector.DetectAsync(stream);
-
-            if (format == null)
-            {
-                throw new ArgumentException("Yalnızca JPEG, PNG veya WEBP fotoğraf yüklenebilir.");
-            }
-
-            if (!format.IsSupported)
-            {
-                throw new ArgumentException("HEIC fotoğraflar desteklenmiyor; fotoğrafı JPEG olarak gönderin.");
-            }
-
-            formats.Add(format);
-        }
-
-        return formats;
-    }
 
     public async Task<List<ReportResponseDto>> GetMineAsync (string citizenId)
     {
@@ -477,6 +442,8 @@ public class ReportService : IReportService
             .Distinct()
             .ToList());
         var routings = await GetRoutingsAsync(rootIds);
+        var infoRequests = (await _reportRepository.GetInfoRequestsAsync(reports.Select(report => report.Id).ToList()))
+            .ToLookup(infoRequest => infoRequest.ReportId);
         var now = DateTime.UtcNow;
 
         return reports
@@ -496,6 +463,10 @@ public class ReportService : IReportService
 
                 response.Priority = ToPriorityDto(PriorityCalculator.Calculate(root, response.ReportCount, now));
                 response.Routing = routings.GetValueOrDefault(rootId);
+                response.InfoRequests = infoRequests[report.Id]
+                    .Select(infoRequest => InfoRequestUrls.ToDto(infoRequest, report.Images, InfoRequestUrls.Citizen))
+                    .ToList();
+                response.AwaitingInfo = response.InfoRequests.Any(infoRequest => infoRequest.AnsweredAt == null);
 
                 return response;
             })
@@ -527,7 +498,12 @@ public class ReportService : IReportService
         var roots = (await _reportRepository.GetRootsWithCityAsync())
             .Where(report => PlaceName.Normalize(report.City) == city)
             .ToList();
-        var linkedCounts = await _reportRepository.CountLinkedAsync(roots.Select(report => report.Id).ToList());
+        var rootIds = roots.Select(report => report.Id).ToList();
+        var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
+        var awaitingInfo = (await _reportRepository.GetInfoRequestsAsync(rootIds))
+            .Where(infoRequest => infoRequest.AnsweredAt == null)
+            .Select(infoRequest => infoRequest.ReportId)
+            .ToHashSet();
         var now = DateTime.UtcNow;
 
         return roots
@@ -552,7 +528,12 @@ public class ReportService : IReportService
                     Status = report.Status.ToString(),
                     CreatedAt = report.CreatedAt,
                     Priority = ToPriorityDto(priority),
-                    DuplicateCount = duplicateCount
+                    DuplicateCount = duplicateCount,
+                    AwaitingInfo = awaitingInfo.Contains(report.Id),
+                    ImageUrls = report.Images
+                        .OrderBy(image => image.CreatedAt)
+                        .Select(image => InfoRequestUrls.Organization(report.Id, image.Id))
+                        .ToList()
                 };
             })
             .OrderByDescending(report => report.Priority.Score)
@@ -582,6 +563,28 @@ public class ReportService : IReportService
         }
 
         return new ReportImageFile(stream, image.ContentType);
+    }
+
+    // Kurum yalnızca kendi ilindeki ihbarın fotoğrafını görür; başka ildeki de 404
+    public async Task<ReportImageFile?> GetPoolImageAsync(Guid reportId, Guid imageId, string organizationCity)
+    {
+        var report = await _reportRepository.GetByIdAsync(reportId);
+
+        if (report == null || PlaceName.Normalize(report.City) != PlaceName.Normalize(organizationCity))
+        {
+            return null;
+        }
+
+        var image = await _reportRepository.GetImageAsync(reportId, imageId);
+
+        if (image == null)
+        {
+            return null;
+        }
+
+        var stream = await _fileStorage.OpenReadAsync(image.StorageKey);
+
+        return stream == null ? null : new ReportImageFile(stream, image.ContentType);
     }
 
     // NetTopologySuite'te X boylam, Y enlem; SRID 4326 = GPS koordinatları (WGS 84)
@@ -650,7 +653,7 @@ public class ReportService : IReportService
             CreatedAt = report.CreatedAt,
             ImageUrls = report.Images
                 .OrderBy(image => image.CreatedAt)
-                .Select(image => $"/api/Reports/{report.Id}/images/{image.Id}")
+                .Select(image => InfoRequestUrls.Citizen(report.Id, image.Id))
                 .ToList()
         };
     }
