@@ -18,4 +18,8 @@ public interface IReportRepository
     Task<List<float[]>> GetGroupEmbeddingsAsync(Guid rootReportId);
     Task<List<Report>> GetRootsWithCityAsync();
     Task<bool> MarkInProgressAsync(Guid reportId);
+    Task<Report?> GetForUpdateAsync(Guid reportId);
+    Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId);
+    void AddLinkEvent(ReportLinkEvent linkEvent);
+    Task SaveChangesAsync();
 }

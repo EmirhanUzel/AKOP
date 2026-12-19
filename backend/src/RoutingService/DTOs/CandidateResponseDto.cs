@@ -6,7 +6,7 @@ public class CandidateResponseDto
     public Guid ReportId { get; set; }
     public string DepartmentName { get; set; } = "";
 
-    // Proposed, Accepted, Rejected, Closed
+    // Proposed, Accepted, Rejected, Closed, Withdrawn (ihbar başka bir ihbarla birleştirildi)
     public string Status { get; set; } = "";
     public DateTime ProposedAt { get; set; }
 

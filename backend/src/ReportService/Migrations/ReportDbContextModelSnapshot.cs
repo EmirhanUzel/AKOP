@@ -139,6 +139,44 @@ namespace ReportService.Migrations
                     b.ToTable("ReportImages");
                 });
 
+            modelBuilder.Entity("ReportService.Models.ReportLinkEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("ByOrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ByUserId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FromRootId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReportId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ToRootId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReportId");
+
+                    b.ToTable("ReportLinkEvents");
+                });
+
             modelBuilder.Entity("ReportService.Models.Report", b =>
                 {
                     b.HasOne("ReportService.Models.Report", "DuplicateOf")

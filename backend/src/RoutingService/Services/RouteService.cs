@@ -33,6 +33,20 @@ public class RouteService : IRouteService
 
         if (existing.Count > 0)
         {
+            // Birleştirilmiş ihbar ayrıldı: geri çekilen adaylar yeniden değerlendirmeye açılır; ret kararları olduğu gibi kalır
+            if (existing.Any(candidate => candidate.Status == CandidateStatus.Withdrawn))
+            {
+                var reopened = await _candidateRepository.GetByReportIdForUpdateAsync(dto.ReportId);
+
+                foreach (var candidate in reopened.Where(candidate => candidate.Status == CandidateStatus.Withdrawn))
+                {
+                    candidate.Status = CandidateStatus.Proposed;
+                }
+
+                await _candidateRepository.SaveChangesAsync();
+                return ToSummary(dto.ReportId, reopened);
+            }
+
             return ToSummary(dto.ReportId, existing);
         }
 
@@ -87,6 +101,28 @@ public class RouteService : IRouteService
             .ToList();
     }
 
+    // İhbar elle başka bir ihbarla birleştirildi: bekleyen adaylar geri çekilir, kurumların önüne aynı sorun iki kez düşmez.
+    // Bir kurum üstlendiyse birleştirilemez (409); reddeden kurumların kararı olduğu gibi kalır
+    public async Task<RouteSummaryDto> WithdrawAsync(Guid reportId)
+    {
+        var candidates = await _candidateRepository.GetByReportIdForUpdateAsync(reportId);
+        var accepted = candidates.FirstOrDefault(candidate => candidate.Status == CandidateStatus.Accepted);
+
+        if (accepted != null)
+        {
+            throw new InvalidOperationException($"Bu ihbarı {accepted.OrganizationName} üstlendi; başka bir ihbarla birleştirilemez.");
+        }
+
+        foreach (var candidate in candidates.Where(candidate => candidate.Status == CandidateStatus.Proposed))
+        {
+            candidate.Status = CandidateStatus.Withdrawn;
+        }
+
+        await _candidateRepository.SaveChangesAsync();
+
+        return ToSummary(reportId, candidates);
+    }
+
     public static RouteSummaryDto ToSummary(Guid reportId, IReadOnlyCollection<ReportCandidate> candidates)
     {
         return new RouteSummaryDto
@@ -94,6 +130,7 @@ public class RouteService : IRouteService
             ReportId = reportId,
             State = RouteStates.From(candidates).ToString(),
             Organizations = candidates
+                .Where(candidate => candidate.Status != CandidateStatus.Withdrawn)
                 .Select(candidate => new RouteOrganizationDto
                 {
                     Name = candidate.OrganizationName,

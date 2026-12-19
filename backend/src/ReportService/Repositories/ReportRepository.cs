@@ -126,6 +126,29 @@ public class ReportRepository : IReportRepository
         return true;
     }
 
+    // Değiştirilecek ihbar (izlenir); sahiplik kontrolü yapmaz, yetki serviste denetlenir
+    public async Task<Report?> GetForUpdateAsync(Guid reportId)
+    {
+        return await _reportDbContext.Reports.FirstOrDefaultAsync(report => report.Id == reportId);
+    }
+
+    public async Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId)
+    {
+        return await _reportDbContext.Reports
+            .Where(report => report.DuplicateOfReportId == rootReportId)
+            .ToListAsync();
+    }
+
+    public void AddLinkEvent(ReportLinkEvent linkEvent)
+    {
+        _reportDbContext.ReportLinkEvents.Add(linkEvent);
+    }
+
+    public async Task SaveChangesAsync()
+    {
+        await _reportDbContext.SaveChangesAsync();
+    }
+
     // PostGIS: IsWithinDistance → ST_DWithin, Distance → ST_Distance; geography kolonunda ikisi de metre
     public async Task<List<NearbyReport>> GetNearbyOpenAsync(Point point, double radiusMeters, string? categoryCode, int limit)
     {
