@@ -327,3 +327,24 @@
   color: #166534;
   background-color: #DCFCE7;
 }
+
+.pool-awaiting {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #92400E;
+  background-color: #FEF3C7;
+  border-radius: 6px;
+}
+
+.pool-photo-empty {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 260px;
+  height: 180px;
+  font-size: 13px;
+  color: var(--color-secondary);
+  background-color: #F1F5F9;
+  border-radius: 8px;
+}

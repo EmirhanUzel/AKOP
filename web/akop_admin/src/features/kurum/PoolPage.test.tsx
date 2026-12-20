@@ -16,6 +16,12 @@ vi.mock('./pool', async (importOriginal) => {
   }
 })
 
+// İnceleme işlemleri ReviewPage.test.tsx'te; burada istek atılmaz
+vi.mock('./review', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./review')>()),
+  fetchReviewTools: vi.fn(async () => ({ infoRequests: [], categories: [], departments: [] })),
+}))
+
 const items = () => within(screen.getByRole('list')).getAllByRole('button').map((b) => b.querySelector('.pool-item-title')!.textContent)
 
 describe('ihbar havuzu', () => {
@@ -116,7 +122,7 @@ describe('ihbar havuzu', () => {
   })
 
   it('başka kurum önce üstlendiyse (409) uyarı gösterir', async () => {
-    vi.mocked(acceptCandidate).mockRejectedValueOnce(new ApiError(409, 'Conflict'))
+    vi.mocked(acceptCandidate).mockRejectedValueOnce(new ApiError(409, 'Bu ihbarı başka bir kurum üstlendi.'))
     render(<PoolPage token="t" />)
     fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }))
@@ -132,7 +138,7 @@ describe('ihbar havuzu', () => {
   })
 
   it('karar hatası mesajı', () => {
-    expect(decisionError(new ApiError(409, 'Conflict'))).toBe('Bu ihbarı başka bir kurum üstlendi.')
+    expect(decisionError(new ApiError(409, 'Bu ihbarı zaten reddettiniz.'))).toBe('Bu ihbarı zaten reddettiniz.')
     expect(decisionError(new ApiError(400, 'Gerekçe en az 10 karakter olmalı.'))).toBe('Gerekçe en az 10 karakter olmalı.')
   })
 
@@ -156,6 +162,9 @@ describe('ihbar havuzu', () => {
       subcategoryName: 'Çukur',
       candidate,
     })
+
+    const [withdrawn] = mergePool([item('a', 10, 'Çankaya')], [{ ...candidate, status: 'Withdrawn' }], categories)
+    expect(withdrawn).toMatchObject({ relevant: false, relevanceReason: null })
   })
 
   it('öncelik sıralaması: yüksek puan önce, eşitlikte yeni ihbar önce', () => {
