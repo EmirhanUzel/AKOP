@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/api_config.dart';
@@ -11,15 +12,27 @@ import '../domain/report_category.dart';
 
 final reportRepositoryProvider = Provider<ReportRepository>((ref) => ApiReportRepository(ref.watch(apiDioProvider), reportApiBaseUrl));
 
+/// Anlık bildirim yok: uygulama arka plandan öne gelince ihbar durumları yeniden istenir.
+void _refreshOnResume(Ref ref) {
+  final listener = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(listener.dispose);
+}
+
 /// Otomatik yeniden deneme kapalı: hata ekranındaki "Tekrar dene" düğmesi bu işi yapar.
 final myReportsProvider = FutureProvider.autoDispose<List<Report>>(
-  (ref) => ref.watch(reportRepositoryProvider).myReports(),
+  (ref) {
+    _refreshOnResume(ref);
+    return ref.watch(reportRepositoryProvider).myReports();
+  },
   retry: (_, _) => null,
 );
 
 /// Tek ihbarın güncel hâli. Detay ekranı listedeki veriyle hemen açılır, bu arkadan gelince yenilenir.
 final reportDetailProvider = FutureProvider.autoDispose.family<Report, String>(
-  (ref, id) => ref.watch(reportRepositoryProvider).byId(id),
+  (ref, id) {
+    _refreshOnResume(ref);
+    return ref.watch(reportRepositoryProvider).byId(id);
+  },
   retry: (_, _) => null,
 );
 

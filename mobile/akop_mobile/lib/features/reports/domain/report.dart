@@ -8,6 +8,21 @@ enum ReportStatus {
   final String label;
 }
 
+/// Vatandaşa rozette gösterilen durum: sunucunun üç durumu + ihbarın neyi beklediği ([Report.stage]).
+enum ReportStage {
+  awaitingInfo('Ek bilgi bekleniyor'),
+
+  /// Uygun kurum bulunamadı ya da kurumların hepsi reddetti; ihbar kurum panelindeki inceleme kuyruğunda.
+  manualReview('Manuel incelemede'),
+  pending('Onay bekleyen'),
+  inProgress('Devam eden'),
+  resolved('Çözülen');
+
+  const ReportStage(this.label);
+
+  final String label;
+}
+
 /// [values] içinde adı [raw] olan değer (büyük/küçük harf duyarsız); bulunmazsa null.
 T? _byName<T extends Enum>(List<T> values, Object? raw) =>
     raw is String ? values.where((v) => v.name.toLowerCase() == raw.toLowerCase()).firstOrNull : null;
@@ -69,6 +84,7 @@ class RoutedOrganization {
   final String status;
 
   bool get isProposed => status.toLowerCase() == 'proposed';
+  bool get isRejected => status.toLowerCase() == 'rejected';
 }
 
 /// Kurum yönlendirme ve değerlendirme durumu (RoutingService özeti).
@@ -105,6 +121,54 @@ class ReportRouting {
         {'name': final String name} => name,
         _ => null,
       },
+    );
+  }
+}
+
+/// Kurumun vatandaştan istediği ek bilgi ve vatandaşın yanıtı.
+class InfoRequest {
+  const InfoRequest({
+    required this.id,
+    required this.question,
+    required this.organizationName,
+    required this.createdAt,
+    this.answer,
+    this.answeredAt,
+    this.answerImageUrls = const [],
+  });
+
+  final String id;
+  final String question;
+  final String organizationName;
+  final DateTime createdAt;
+  final String? answer;
+
+  /// Yanıtlanmadıysa null.
+  final DateTime? answeredAt;
+
+  /// Yanıtla gönderilen fotoğraflar; [ReportRepository.image] ile indirilir.
+  final List<String> answerImageUrls;
+
+  bool get isOpen => answeredAt == null;
+
+  /// Hoşgörülü: kimlik, soru ya da tarih yoksa null döner, talep atlanır.
+  static InfoRequest? fromJson(Object? j) {
+    if (j is! Map) return null;
+    DateTime? date(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
+    final id = j['id'];
+    final question = j['question'];
+    final createdAt = date(j['createdAt']);
+    if (id is! String || question is! String || createdAt == null) return null;
+    final organization = j['organizationName'];
+    final images = j['answerImageUrls'];
+    return InfoRequest(
+      id: id,
+      question: question,
+      organizationName: organization is String && organization.isNotEmpty ? organization : 'Kurum',
+      createdAt: createdAt,
+      answer: j['answer'] is String ? j['answer'] as String : null,
+      answeredAt: date(j['answeredAt']),
+      answerImageUrls: images is List ? images.whereType<String>().toList() : const [],
     );
   }
 }
@@ -149,6 +213,7 @@ class Report {
     this.priority,
     this.routing,
     this.duplicateOfReportId,
+    this.infoRequests = const [],
   });
 
   final String id;
@@ -179,4 +244,19 @@ class Report {
 
   /// Bu ihbar başka bir ihbara bağlandıysa o ana ihbar; süreç ana ihbar üzerinden ilerler.
   final String? duplicateOfReportId;
+
+  /// Kurumların ek bilgi talepleri, eskiden yeniye. Aynı anda en çok biri yanıtsızdır.
+  final List<InfoRequest> infoRequests;
+
+  InfoRequest? get openInfoRequest => infoRequests.where((i) => i.isOpen).firstOrNull;
+
+  ReportStage get stage {
+    if (status == ReportStatus.resolved) return ReportStage.resolved;
+    if (openInfoRequest != null) return ReportStage.awaitingInfo;
+    if (status == ReportStatus.inProgress) return ReportStage.inProgress;
+    return switch (routing?.state) {
+      RoutingState.unrouted || RoutingState.rejected => ReportStage.manualReview,
+      _ => ReportStage.pending,
+    };
+  }
 }

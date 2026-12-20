@@ -60,7 +60,7 @@ void main() {
       await _timeline(tester, _report(priority: _high, routing: const ReportRouting(state: RoutingState.unrouted)));
       expect(_step(tester, 'İhbar alındı'), 'İhbar alındı, tamamlandı, 10.12.2026 09:05');
       expect(_step(tester, 'Önceliklendirildi'), 'Önceliklendirildi, tamamlandı, Yüksek');
-      expect(_step(tester, 'Uygun kurum aranıyor'), 'Uygun kurum aranıyor, sürüyor');
+      expect(_step(tester, 'Uygun kurum aranıyor'), 'Uygun kurum aranıyor, sürüyor, Manuel incelemede');
       expect(_step(tester, 'Kurum değerlendirmesi'), 'Kurum değerlendirmesi, bekliyor');
       expect(_step(tester, 'Çözüldü'), 'Çözüldü, bekliyor');
     });
@@ -69,7 +69,7 @@ void main() {
       await _timeline(tester, _report(priority: _high, routing: const ReportRouting(state: RoutingState.proposed, organizations: [_cankaya, _abb])));
       expect(
         _step(tester, 'Kuruma yönlendirildi'),
-        'Kuruma yönlendirildi, tamamlandı, Çankaya Belediyesi · Fen İşleri Müdürlüğü\nAnkara Büyükşehir Belediyesi · Yol Bakım Dairesi',
+        'Kuruma yönlendirildi, tamamlandı, Çankaya Belediyesi · Fen İşleri Müdürlüğü\nAnkara Büyükşehir Belediyesi · Yol Bakım Dairesi (uygun bulmadı)',
       );
       expect(_step(tester, 'Kurum değerlendirmesi'), 'Kurum değerlendirmesi, sürüyor, Değerlendiriliyor');
     });
@@ -92,9 +92,9 @@ void main() {
       expect(_step(tester, 'Çözüldü'), 'Çözüldü, bekliyor');
     });
 
-    testWidgets('Rejected: kurumlar uygun bulmadı, inceleniyor', (tester) async {
+    testWidgets('Rejected: kurumlar uygun bulmadı, manuel incelemede', (tester) async {
       await _timeline(tester, _report(priority: _high, routing: const ReportRouting(state: RoutingState.rejected, organizations: [_abb])));
-      expect(_step(tester, 'Kurum değerlendirmesi'), 'Kurum değerlendirmesi, inceleniyor, Kurumlar uygun bulmadı, inceleniyor');
+      expect(_step(tester, 'Kurum değerlendirmesi'), 'Kurum değerlendirmesi, inceleniyor, Kurumlar uygun bulmadı, manuel incelemede');
     });
 
     testWidgets('öncelik ve yönlendirme gelmediyse: önceliklendirme sürüyor, sonrası bekliyor', (tester) async {
@@ -150,7 +150,7 @@ void main() {
       'Çankaya Belediyesi ve 1 kurum daha değerlendiriyor',
     );
     expect(routingSummary(const ReportRouting(state: RoutingState.accepted, acceptedBy: 'ASKİ')), 'ASKİ üstlendi');
-    expect(routingSummary(const ReportRouting(state: RoutingState.rejected)), 'Kurumlar uygun bulmadı, inceleniyor');
+    expect(routingSummary(const ReportRouting(state: RoutingState.rejected)), 'Kurumlar uygun bulmadı, manuel incelemede');
   });
 
   testWidgets('kart: öncelik çipi ve tek satır kurum bilgisi', (tester) async {
