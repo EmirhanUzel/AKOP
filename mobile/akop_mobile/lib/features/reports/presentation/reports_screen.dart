@@ -15,18 +15,36 @@ class ReportsScreen extends ConsumerStatefulWidget {
 }
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
-  /// Tümü + durumlar; sıra çiplerin sırasıdır.
-  static const List<ReportStatus?> _filters = [null, ReportStatus.inProgress, ReportStatus.pending, ReportStatus.resolved];
+  /// Çipler, bu sırayla. Vatandaştan yanıt bekleyen ihbarlar öne alınır.
+  static final List<(String, bool Function(Report))> _filters = [
+    ('Tümü', (_) => true),
+    ('Ek bilgi bekleyen', (r) => r.stage == ReportStage.awaitingInfo),
+    for (final s in [ReportStatus.inProgress, ReportStatus.pending, ReportStatus.resolved]) (s.label, (r) => r.status == s),
+  ];
 
   int _selected = 0;
 
-  static String _label(ReportStatus? s) => s?.label ?? 'Tümü';
+  Future<void> _refresh() async {
+    try {
+      ref.invalidate(myReportsProvider);
+      await ref.read(myReportsProvider.future);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('İhbarlar güncellenemedi. Bağlantınızı kontrol edin.')));
+      }
+    }
+  }
+
+  /// Detayda durum değişmiş olabilir (yanıt verildi, kurum üstlendi); dönünce liste de tazelenir.
+  Future<void> _open(Report report) async {
+    await context.push('/ihbar', extra: report);
+    if (mounted) ref.invalidate(myReportsProvider);
+  }
 
   @override
   Widget build(BuildContext context) {
     final reports = ref.watch(myReportsProvider);
-    final all = reports.asData?.value ?? const <Report>[];
-    int count(ReportStatus? s) => s == null ? all.length : all.where((r) => r.status == s).length;
+    final all = reports.value ?? const <Report>[];
 
     return Scaffold(
       appBar: AppBar(title: const Text('İhbarlarım')),
@@ -40,8 +58,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               itemCount: _filters.length,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (_, i) => _FilterChip(
-                label: _label(_filters[i]),
-                count: count(_filters[i]),
+                label: _filters[i].$1,
+                count: all.where(_filters[i].$2).length,
                 selected: i == _selected,
                 onTap: () => setState(() => _selected = i),
               ),
@@ -49,6 +67,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
           Expanded(
             child: reports.when(
+              skipError: true, // yenileme başarısızsa eldeki liste kalır
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (_, _) => _Message(
                 icon: Icons.cloud_off_outlined,
@@ -57,21 +76,21 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 action: FilledButton(onPressed: () => ref.invalidate(myReportsProvider), child: const Text('Tekrar dene')),
               ),
               data: (list) {
-                final status = _filters[_selected];
-                final shown = status == null ? list : list.where((r) => r.status == status).toList();
+                final (label, matches) = _filters[_selected];
+                final shown = list.where(matches).toList();
                 if (list.isEmpty) {
                   return const _Message(icon: Icons.assignment_outlined, title: 'Henüz ihbarınız yok', text: 'İlk ihbarınızı oluşturarak başlayın.');
                 }
                 if (shown.isEmpty) {
-                  return _Message(icon: Icons.assignment_outlined, title: 'Bu durumda ihbarınız yok', text: '"${_label(status)}" durumunda ihbar bulunmuyor.');
+                  return _Message(icon: Icons.assignment_outlined, title: 'Bu durumda ihbarınız yok', text: '"$label" durumunda ihbar bulunmuyor.');
                 }
                 return RefreshIndicator(
-                  onRefresh: () => ref.refresh(myReportsProvider.future),
+                  onRefresh: _refresh,
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 96), // alttaki İhbar Et butonunun altında kalmasın
                     itemCount: shown.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (_, i) => ReportCard(report: shown[i], onTap: () => context.push('/ihbar', extra: shown[i])),
+                    itemBuilder: (_, i) => ReportCard(report: shown[i], onTap: () => _open(shown[i])),
                   ),
                 );
               },

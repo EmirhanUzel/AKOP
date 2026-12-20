@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../application/report_providers.dart';
 import '../domain/report.dart';
 import '../domain/report_category.dart';
+import 'info_request.dart';
 import 'report_card.dart';
 import 'report_tracking.dart';
 
@@ -52,13 +53,17 @@ class ReportDetailScreen extends ConsumerWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                StatusBadge(report.status),
-                const Spacer(),
+                Expanded(child: Align(alignment: Alignment.centerLeft, child: StatusBadge(report.stage))),
+                const SizedBox(width: 8),
                 Text(relativeTime(report.createdAt, DateTime.now()), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
               ],
             ),
             if (report.reportCount > 1) ...[const SizedBox(height: 8), ReporterCount(report.reportCount)],
             if (report.duplicateOfReportId != null) ...[const SizedBox(height: 12), const _LinkedNote()],
+            if (report.openInfoRequest case final info? when report.stage == ReportStage.awaitingInfo) ...[
+              const SizedBox(height: 12),
+              OpenInfoRequestCard(reportId: report.id, request: info),
+            ],
             if (priority != null) ...[
               const SizedBox(height: 16),
               Row(children: [PriorityBadge(priority)]),
@@ -76,6 +81,11 @@ class ReportDetailScreen extends ConsumerWidget {
             const Text('Süreç', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             StatusTimeline(report),
+            if (report.infoRequests.any((i) => !i.isOpen)) ...[
+              const SizedBox(height: 16),
+              const Text('Ek bilgi yanıtlarınız', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              for (final info in report.infoRequests.where((i) => !i.isOpen)) AnsweredInfoRequest(info),
+            ],
             if (category != null) ...[
               const SizedBox(height: 12),
               Chip(

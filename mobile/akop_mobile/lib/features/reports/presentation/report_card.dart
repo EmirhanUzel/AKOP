@@ -25,6 +25,8 @@ class ReportCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final category = categoryOf(ref.watch(reportCategoriesProvider).value, report.categoryCode);
+    final awaitingInfo = report.stage == ReportStage.awaitingInfo;
+    final summaryColor = awaitingInfo ? AppColors.warning : AppColors.textSecondary;
     return Material(
       color: AppColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppColors.border)),
@@ -57,18 +59,18 @@ class ReportCard extends ConsumerWidget {
                   ],
                 ),
                 if (report.reportCount > 1) ...[const SizedBox(height: 4), ReporterCount(report.reportCount)],
-                if (report.routing case final routing?) ...[
+                if (trackingSummary(report) case final summary?) ...[
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.account_balance_outlined, size: 16, color: AppColors.textSecondary),
+                      Icon(awaitingInfo ? Icons.help_outline : Icons.account_balance_outlined, size: 16, color: summaryColor),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          routingSummary(routing),
-                          maxLines: 1,
+                          summary,
+                          maxLines: awaitingInfo ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                          style: TextStyle(color: summaryColor, fontSize: 13, fontWeight: awaitingInfo ? FontWeight.w600 : null),
                         ),
                       ),
                     ],
@@ -77,9 +79,19 @@ class ReportCard extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    StatusBadge(report.status),
-                    if (report.priority case final priority?) ...[const SizedBox(width: 6), PriorityBadge(priority, compact: true)],
-                    const Spacer(),
+                    // Uzun durum adında ("Ek bilgi bekleniyor") öncelik çipi alt satıra iner
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          StatusBadge(report.stage),
+                          if (report.priority case final priority?) PriorityBadge(priority, compact: true),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     Text(relativeTime(report.createdAt, DateTime.now()), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                   ],
                 ),
@@ -137,21 +149,23 @@ class ReporterCount extends StatelessWidget {
 }
 
 class StatusBadge extends StatelessWidget {
-  const StatusBadge(this.status, {super.key});
+  const StatusBadge(this.stage, {super.key});
 
-  final ReportStatus status;
+  final ReportStage stage;
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) = switch (status) {
-      ReportStatus.pending => (AppColors.warningBg, AppColors.warning),
-      ReportStatus.inProgress => (AppColors.infoBg, AppColors.info),
-      ReportStatus.resolved => (AppColors.successBg, AppColors.success),
+    final (bg, fg) = switch (stage) {
+      ReportStage.awaitingInfo => (AppColors.warning, Colors.white), // vatandaştan iş bekliyor: dolu ve vurgulu
+      ReportStage.manualReview => (AppColors.neutralBg, AppColors.neutral),
+      ReportStage.pending => (AppColors.warningBg, AppColors.warning),
+      ReportStage.inProgress => (AppColors.infoBg, AppColors.info),
+      ReportStage.resolved => (AppColors.successBg, AppColors.success),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
-      child: Text(status.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+      child: Text(stage.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
     );
   }
 }
