@@ -1,3 +1,6 @@
+using System.Text.Json;
+
+using ReportService.Constants;
 using ReportService.Clients;
 using ReportService.DTOs;
 using ReportService.Geocoding;
@@ -109,11 +112,12 @@ public class ReportReviewService : IReportReviewService
         report.DuplicateOfReportId = null;
         await _reportRepository.SaveChangesAsync();
 
-        // Otomatik bağlanan ihbar hiç yönlendirilmemişti; elle birleştirilen ihbarın geri çekilen adayları yeniden açılır.
-        // shortcut: yönlendirme başarısız olursa ihbar ayrılmış ama yönlendirilmemiş kalır (ihbar oluşturmadaki gibi)
+        // Otomatik bağlanan ihbar hiç yönlendirilmemişti; elle birleştirilen ihbarın geri çekilen adayları yeniden açılır,
+        // ret kararları kalır. shortcut: yönlendirme başarısız olursa ihbar ayrılmış ama yönlendirilmemiş kalır
         try
         {
-            await _routingClient.RouteAsync(report.Id, report.CategoryCode, report.City, report.District);
+            await _routingClient.RerouteAsync(
+                report.Id, report.CategoryCode, report.City, report.District, reopenRejected: false, reviewer.UserId);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {
@@ -125,6 +129,100 @@ public class ReportReviewService : IReportReviewService
             RootReportId = report.Id,
             ReportCount = await _reportRepository.CountLinkedAsync(report.Id) + 1
         };
+    }
+
+    // Vatandaş yanlış kategori seçtiyse kurum düzeltir. Grup aynı sorunu anlattığı için bağlı ihbarlar da değişir.
+    // Önce RoutingService yeni kategoriye göre yeniden yönlendirir; bir kurum üstlendiyse (409) hiçbir şey değişmez
+    public async Task<CategoryChangeResultDto> ChangeCategoryAsync(
+        Guid reportId, string categoryCode, string? subcategoryCode, Reviewer reviewer)
+    {
+        categoryCode = categoryCode.Trim();
+        subcategoryCode = string.IsNullOrWhiteSpace(subcategoryCode) ? null : subcategoryCode.Trim();
+
+        if (!ReportCategories.All.Contains(categoryCode))
+        {
+            throw new ArgumentException("Geçersiz kategori kodu.");
+        }
+
+        if (subcategoryCode != null && !ReportCategories.IsSubcategoryOf(categoryCode, subcategoryCode))
+        {
+            throw new ArgumentException("Alt kategori seçilen kategoriye ait değil.");
+        }
+
+        var report = await GetInCityAsync(reportId, reviewer);
+
+        if (report.DuplicateOfReportId != null)
+        {
+            throw new ArgumentException("Bağlı ihbarın kategorisi ana ihbarla birlikte değişir; ana ihbarı düzeltin ya da önce gruptan ayırın.");
+        }
+
+        if (report.Status == ReportStatus.Resolved)
+        {
+            throw new InvalidOperationException("Çözülmüş ihbarın kategorisi değiştirilemez.");
+        }
+
+        if (report.CategoryCode == categoryCode && report.SubcategoryCode == subcategoryCode)
+        {
+            throw new ArgumentException("İhbar zaten bu kategoride.");
+        }
+
+        var routing = await _routingClient.RerouteAsync(
+            report.Id, categoryCode, report.City, report.District, reopenRejected: true, reviewer.UserId);
+
+        var group = new List<Report> { report };
+        group.AddRange(await _reportRepository.GetLinkedForUpdateAsync(report.Id));
+
+        foreach (var item in group)
+        {
+            _reportRepository.AddCategoryChange(new ReportCategoryChange
+            {
+                ReportId = item.Id,
+                FromCategoryCode = item.CategoryCode,
+                FromSubcategoryCode = item.SubcategoryCode,
+                ToCategoryCode = categoryCode,
+                ToSubcategoryCode = subcategoryCode,
+                ByUserId = reviewer.UserId,
+                ByOrganizationId = reviewer.OrganizationId
+            });
+
+            item.CategoryCode = categoryCode;
+            item.SubcategoryCode = subcategoryCode;
+            item.Answers = KeepValidAnswers(item.Answers, categoryCode);
+        }
+
+        // shortcut: kayıt başarısız olursa RoutingService yeni kategoriye göre yönlendirmiş olarak kalır
+        await _reportRepository.SaveChangesAsync();
+
+        _logger.LogInformation(
+            "İhbar {ReportId} ({Count} ihbar) kategorisi {Category} yapıldı; kurum {OrganizationId}",
+            report.Id, group.Count, categoryCode, reviewer.OrganizationId);
+
+        return new CategoryChangeResultDto
+        {
+            ReportId = report.Id,
+            CategoryCode = categoryCode,
+            SubcategoryCode = subcategoryCode,
+            UpdatedReportCount = group.Count,
+            Routing = routing
+        };
+    }
+
+    // Dinamik form cevapları kategoriye bağlı: yeni kategoride de geçerli olanlar kalır (örnek: güvenlik riski), diğerleri silinir
+    public static string? KeepValidAnswers(string? answersJson, string categoryCode)
+    {
+        if (string.IsNullOrWhiteSpace(answersJson))
+        {
+            return null;
+        }
+
+        var answers = JsonSerializer.Deserialize<Dictionary<string, string>>(answersJson) ?? new();
+        var questions = ReportQuestions.For(categoryCode);
+        var kept = answers
+            .Where(answer => questions.Any(question =>
+                question.Code == answer.Key && question.Options.Any(option => option.Code == answer.Value)))
+            .ToDictionary(answer => answer.Key, answer => answer.Value);
+
+        return kept.Count == 0 ? null : JsonSerializer.Serialize(kept);
     }
 
     // Kurum yalnızca kendi ilindeki ihbarları görür; başka ildeki ihbar da "bulunamadı" sayılır, varlığı sızmaz

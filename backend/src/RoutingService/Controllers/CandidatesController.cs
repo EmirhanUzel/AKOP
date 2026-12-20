@@ -57,6 +57,26 @@ public class CandidatesController : ControllerBase
         return await Decide(() => _candidateService.RejectAsync(id, institutionId, UserId(), dto.Reason));
     }
 
+    [HttpPost("{id:guid}/department")]
+    [Authorize(Policy = AuthorizationPolicyNames.OrganizationManagerOnly)]
+    public async Task<IActionResult> ChangeDepartment(Guid id, [FromBody] ChangeDepartmentDto dto)
+    {
+        if (!TryGetInstitutionId(out var institutionId))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            return await Decide(() => _candidateService.ChangeDepartmentAsync(
+                id, institutionId, UserId(), dto.DepartmentId, Request.Headers.Authorization.ToString()));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Kurum birimleri alınamadı.");
+        }
+    }
+
     private async Task<IActionResult> Decide(Func<Task<CandidateResponseDto>> decision)
     {
         try

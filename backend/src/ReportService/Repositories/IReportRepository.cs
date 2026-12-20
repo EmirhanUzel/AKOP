@@ -21,6 +21,7 @@ public interface IReportRepository
     Task<Report?> GetForUpdateAsync(Guid reportId);
     Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId);
     void AddLinkEvent(ReportLinkEvent linkEvent);
+    void AddCategoryChange(ReportCategoryChange change);
     void AddInfoRequest(ReportInfoRequest infoRequest);
     void AddImage(ReportImage image);
     Task<bool> HasOpenInfoRequestAsync(Guid reportId);

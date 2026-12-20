@@ -59,6 +59,11 @@ public class CandidateRepository : ICandidateRepository
         await _routingDbContext.SaveChangesAsync();
     }
 
+    public void AddCandidate(ReportCandidate candidate)
+    {
+        _routingDbContext.ReportCandidates.Add(candidate);
+    }
+
     public void AddDecision(RoutingDecision decision)
     {
         _routingDbContext.RoutingDecisions.Add(decision);

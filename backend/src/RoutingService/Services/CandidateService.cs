@@ -13,15 +13,18 @@ public class CandidateService : ICandidateService
 
     private readonly ICandidateRepository _candidateRepository;
     private readonly IReportClient _reportClient;
+    private readonly IInstitutionClient _institutionClient;
     private readonly ILogger<CandidateService> _logger;
 
     public CandidateService(
         ICandidateRepository candidateRepository,
         IReportClient reportClient,
+        IInstitutionClient institutionClient,
         ILogger<CandidateService> logger)
     {
         _candidateRepository = candidateRepository;
         _reportClient = reportClient;
+        _institutionClient = institutionClient;
         _logger = logger;
     }
 
@@ -120,6 +123,47 @@ public class CandidateService : ICandidateService
     }
 
     // Başka kurumun adayı da "bulunamadı" sayılır; varlığı sızmasın
+    // Kurum ihbarı kendi içinde başka bir birime aktarır. Üstlendikten sonra da yapılabilir; ihbarın durumu değişmez
+    public async Task<CandidateResponseDto> ChangeDepartmentAsync(
+        Guid candidateId,
+        Guid organizationId,
+        string userId,
+        Guid departmentId,
+        string authorizationHeader)
+    {
+        var candidate = await GetOwnAsync(candidateId, organizationId);
+
+        if (candidate.Status is not (CandidateStatus.Proposed or CandidateStatus.Accepted))
+        {
+            EnsureProposed(candidate);
+        }
+
+        if (candidate.DepartmentId == departmentId)
+        {
+            throw new ArgumentException("İhbar zaten bu birimde.");
+        }
+
+        // Birim istemciden alınan adla değil, kurumun kendi birim listesinden doğrulanır
+        var departments = await _institutionClient.GetOwnDepartmentsAsync(authorizationHeader);
+        var department = departments.FirstOrDefault(item => item.Id == departmentId)
+            ?? throw new ArgumentException("Birim kurumunuzda bulunamadı.");
+
+        _candidateRepository.AddDecision(new RoutingDecision
+        {
+            CandidateId = candidate.Id,
+            Decision = DecisionType.DepartmentChanged,
+            Note = $"{candidate.DepartmentName} → {department.Name}",
+            DecidedByUserId = userId
+        });
+
+        candidate.DepartmentId = department.Id;
+        candidate.DepartmentName = department.Name;
+
+        await _candidateRepository.SaveChangesAsync();
+
+        return MapToResponse(candidate, candidate.Status == CandidateStatus.Accepted ? candidate.OrganizationName : null);
+    }
+
     private async Task<ReportCandidate> GetOwnAsync(Guid candidateId, Guid organizationId)
     {
         var candidate = await _candidateRepository.GetForUpdateAsync(candidateId);
@@ -143,7 +187,8 @@ public class CandidateService : ICandidateService
             case CandidateStatus.Closed:
                 throw new InvalidOperationException("Bu ihbarı başka bir kurum üstlendi.");
             case CandidateStatus.Withdrawn:
-                throw new InvalidOperationException("Bu ihbar başka bir ihbarla birleştirildi.");
+                throw new InvalidOperationException(
+                    "Bu ihbar artık kurumunuza yönlendirilmiyor (başka bir ihbarla birleştirildi ya da kategorisi düzeltildi).");
         }
     }
 

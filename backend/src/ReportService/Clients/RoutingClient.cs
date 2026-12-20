@@ -26,6 +26,28 @@ public class RoutingClient : IRoutingClient
         return (await response.Content.ReadFromJsonAsync<RouteSummary>())!.ToDto();
     }
 
+    public async Task<RoutingDto> RerouteAsync(
+        Guid reportId, string? categoryCode, string? city, string? district, bool reopenRejected, string byUserId)
+    {
+        using var response = await _httpClient.PostAsJsonAsync($"internal/routes/{reportId}/reroute", new
+        {
+            categoryCode,
+            city,
+            district,
+            reopenRejected,
+            byUserId
+        });
+
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            throw new InvalidOperationException(await response.Content.ReadAsStringAsync());
+        }
+
+        response.EnsureSuccessStatusCode();
+
+        return (await response.Content.ReadFromJsonAsync<RouteSummary>())!.ToDto();
+    }
+
     public async Task WithdrawAsync(Guid reportId)
     {
         using var response = await _httpClient.PostAsync($"internal/routes/{reportId}/withdraw", null);
