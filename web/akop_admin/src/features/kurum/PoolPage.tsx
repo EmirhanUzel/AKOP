@@ -1,19 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../../core/api/http'
 import {
-  acceptCandidate,
-  decisionError,
   fetchPool,
   PRIORITY_LABEL,
-  rejectCandidate,
-  REJECT_MIN_LENGTH,
   relativeTime,
-  similarityPercent,
   STATUS_LABEL,
   type PoolReport,
   type PoolStatus,
   type PriorityLevel,
 } from './pool'
+import ReportDetail, { PriorityBadge } from './ReportDetail'
+import ReviewToast from './ReviewToast'
 import './PoolPage.css'
 
 /** Kurumun ihbar havuzu: öncelik sırasında ihbarlar, kuruma yönlendirilenler için bildirim, ayrıntı ve Üstlen/Reddet. */
@@ -26,6 +23,8 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
   const [level, setLevel] = useState<PriorityLevel | ''>('')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+  const [version, setVersion] = useState(0)
   const [seen, setSeen] = useState<Set<string>>(new Set())
 
   useEffect(() => {
@@ -40,7 +39,7 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
     return () => {
       active = false
     }
-  }, [token, onSignOut])
+  }, [token, onSignOut, version])
 
   const categories = useMemo(() => {
     const map = new Map<string, string>()
@@ -69,6 +68,12 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
   // Karar sonrası liste yeniden çekilmez; yalnız o ihbar güncellenir
   function update(id: string, change: (r: PoolReport) => PoolReport) {
     setReports((list) => list && list.map((r) => (r.id === id ? change(r) : r)))
+  }
+
+  // Kategori ya da birim değişince yönlendirme de değişir; liste sunucudan tazelenir
+  function reviewed(message: string) {
+    setNotice(message)
+    setVersion((v) => v + 1)
   }
 
   return (
@@ -141,6 +146,7 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
                 </span>
                 {r.relevant && <span className="pool-relevant">Kurumunuza yönlendirildi</span>}
                 {r.duplicateCount > 0 && <span className="pool-dup-badge">+{r.duplicateCount} benzer ihbar</span>}
+                {r.awaitingInfo && <span className="pool-awaiting">Ek bilgi bekleniyor</span>}
               </button>
             </li>
           ))}
@@ -149,203 +155,16 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
 
       {selected && (
         <ReportDetail
+          key={selected.id}
           report={selected}
           token={token}
           onChange={(change) => update(selected.id, change)}
+          onReviewed={reviewed}
           onClose={() => setSelectedId(null)}
         />
       )}
+
+      {notice && <ReviewToast message={notice} onClose={() => setNotice('')} />}
     </>
-  )
-}
-
-function PriorityBadge({ report: r }: { report: PoolReport }) {
-  return (
-    <span className={`pool-priority pool-priority-${r.priority.level}`} title={`Öncelik puanı: ${r.priority.score}`}>
-      {r.priority.label}
-    </span>
-  )
-}
-
-function ReportDetail({
-  report: r,
-  token,
-  onChange,
-  onClose,
-}: {
-  report: PoolReport
-  token: string
-  onChange: (change: (r: PoolReport) => PoolReport) => void
-  onClose: () => void
-}) {
-  const ref = useRef<HTMLElement>(null)
-  // Ayrıntı listenin altında açılır; görünür alana kaydırılır (jsdom'da scrollIntoView yok)
-  useEffect(() => {
-    ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-  }, [r.id])
-
-  return (
-    <section ref={ref} className="org-card pool-detail" aria-labelledby="pool-detail-title">
-      <div className="pool-detail-head">
-        <h2 id="pool-detail-title">{r.title}</h2>
-        <button type="button" className="org-secondary" onClick={onClose}>Kapat</button>
-      </div>
-
-      {r.imageUrls.length > 0 ? (
-        <div className="pool-photos" aria-label="İhbar fotoğrafları" tabIndex={0}>
-          {r.imageUrls.map((url, i) => (
-            <img key={url} src={url} alt={`Fotoğraf ${i + 1}`} />
-          ))}
-        </div>
-      ) : (
-        <p className="pool-no-photo">Bu ihbarın fotoğrafı yok.</p>
-      )}
-
-      {r.relevant && r.relevanceReason && (
-        <p className="pool-reason">Neden size gösteriliyor: {r.relevanceReason}</p>
-      )}
-
-      <div className="pool-why">
-        <h3>
-          Neden bu öncelik? <PriorityBadge report={r} /> <span className="pool-score">{r.priority.score} / 100</span>
-        </h3>
-        {r.priority.reasons.length > 0 ? (
-          <ul>
-            {r.priority.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="org-note">Öncelik artıran bir durum bildirilmedi.</p>
-        )}
-      </div>
-
-      {r.candidate && <Decision key={r.id} report={r} token={token} onChange={onChange} />}
-
-      {r.similarReports.length > 0 && (
-        <div className="pool-similar">
-          <h3>Benzer ihbarlar ({r.similarReports.length})</h3>
-          <p className="org-note">Yakın konumda, aynı soruna ait olabilecek ihbarlar.</p>
-          <ul>
-            {r.similarReports.map((s) => (
-              <li key={s.id}>
-                <span className="pool-similar-title">{s.title}</span>
-                <span className="pool-similar-meta">
-                  {Math.round(s.distanceMeters)} m uzakta · {relativeTime(s.createdAt)} · {STATUS_LABEL[s.status]}
-                </span>
-                <span className="pool-similar-score" title="Görsel ve konum benzerliği">{similarityPercent(s.similarity)} benzer</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <dl className="kurum-info">
-        <dt>Durum</dt>
-        <dd>{STATUS_LABEL[r.status]}</dd>
-        {r.candidate && (
-          <>
-            <dt>Yönlendirilen birim</dt>
-            <dd>{r.candidate.departmentName}</dd>
-          </>
-        )}
-        <dt>Kategori</dt>
-        <dd>{r.subcategoryName ? `${r.categoryName} · ${r.subcategoryName}` : r.categoryName}</dd>
-        <dt>Konum</dt>
-        <dd>{r.locationText}, {r.district ? `${r.district}, ` : ''}{r.city}</dd>
-        <dt>Bildirilme</dt>
-        <dd>{new Date(r.createdAt).toLocaleString('tr-TR')} ({relativeTime(r.createdAt)})</dd>
-        <dt>Açıklama</dt>
-        <dd>{r.description}</dd>
-      </dl>
-    </section>
-  )
-}
-
-/** Kuruma önerilen ihbar için karar alanı: Üstlen / Reddet, ya da verilmiş kararın sonucu. */
-function Decision({
-  report: r,
-  token,
-  onChange,
-}: {
-  report: PoolReport
-  token: string
-  onChange: (change: (r: PoolReport) => PoolReport) => void
-}) {
-  const candidate = r.candidate!
-  const [rejecting, setRejecting] = useState(false)
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const reasonOk = reason.trim().length >= REJECT_MIN_LENGTH
-
-  async function decide(action: () => Promise<void>, change: (r: PoolReport) => PoolReport) {
-    setBusy(true)
-    setError('')
-    try {
-      await action()
-      onChange(change)
-    } catch (err) {
-      setError(decisionError(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const accept = () =>
-    decide(
-      () => acceptCandidate(token, candidate.id),
-      // Kabulden sonra ReportService ihbarı "Devam eden" yapar (Pending → InProgress)
-      (x) => ({ ...x, status: x.status === 'Pending' ? 'InProgress' : x.status, candidate: { ...candidate, status: 'Accepted' } }),
-    )
-  const reject = () =>
-    decide(
-      () => rejectCandidate(token, candidate.id, reason.trim()),
-      (x) => ({ ...x, candidate: { ...candidate, status: 'Rejected' } }),
-    )
-
-  if (candidate.status === 'Accepted') return <p className="pool-decision pool-decision-ok" role="status">Kurumunuz bu ihbarı üstlendi.</p>
-  if (candidate.status === 'Rejected') return <p className="pool-decision" role="status">Bu ihbarı reddettiniz.</p>
-  if (candidate.status === 'Closed') {
-    return (
-      <p className="pool-decision" role="status">
-        {candidate.acceptedByOrganizationName ? `${candidate.acceptedByOrganizationName} üstlendi.` : 'Bu ihbarı başka bir kurum üstlendi.'}
-      </p>
-    )
-  }
-
-  return (
-    <div className="pool-decide">
-      {error && <p className="org-form-error" role="alert">{error}</p>}
-      {rejecting ? (
-        <div className="org-field">
-          <label htmlFor="reject-reason">Ret gerekçesi</label>
-          <textarea
-            id="reject-reason"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            aria-describedby="reject-hint"
-          />
-          <span id="reject-hint" className="org-note">En az {REJECT_MIN_LENGTH} karakter. Gerekçe vatandaşa gösterilmez.</span>
-          <div className="org-actions">
-            <button type="button" className="org-primary" disabled={!reasonOk || busy} onClick={reject}>
-              {busy ? 'Gönderiliyor…' : 'Reddet'}
-            </button>
-            <button type="button" className="org-secondary" disabled={busy} onClick={() => setRejecting(false)}>
-              Vazgeç
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="org-actions">
-          <button type="button" className="org-primary" disabled={busy} onClick={accept}>
-            {busy ? 'Gönderiliyor…' : 'Üstlen'}
-          </button>
-          <button type="button" className="org-secondary" disabled={busy} onClick={() => setRejecting(true)}>
-            Reddet…
-          </button>
-        </div>
-      )}
-    </div>
   )
 }

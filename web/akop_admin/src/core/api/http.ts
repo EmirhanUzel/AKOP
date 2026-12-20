@@ -46,3 +46,10 @@ export async function request<T>(url: string, init: RequestInit = {}, token?: st
   // Bazı uçlar JSON yerine düz metin döner (örn. "Kurum kullanıcısı oluşturuldu.")
   return (res.headers.get('Content-Type')?.includes('json') ? JSON.parse(body) : body) as T
 }
+
+/** JWT isteyen fotoğraf; <img src> başlık gönderemediği için bayt olarak alınır. */
+export async function requestBlob(url: string, token: string): Promise<Blob> {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+  if (!res.ok) throw new ApiError(res.status, `Fotoğraf alınamadı (${res.status}).`)
+  return res.blob()
+}

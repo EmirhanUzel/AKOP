@@ -1,4 +1,4 @@
-import { ApiError, REPORT_API, request, ROUTING_API } from '../../core/api/http'
+import { REPORT_API, request, ROUTING_API } from '../../core/api/http'
 
 export type PoolStatus = 'Pending' | 'InProgress' | 'Resolved'
 
@@ -12,7 +12,7 @@ export type Priority = {
   reasons: string[]
 }
 
-export type CandidateStatus = 'Proposed' | 'Accepted' | 'Rejected' | 'Closed'
+export type CandidateStatus = 'Proposed' | 'Accepted' | 'Rejected' | 'Closed' | 'Withdrawn'
 
 /** RoutingService: ihbarın bu kuruma önerilmesi (GET /api/Candidates/mine). */
 export type Candidate = {
@@ -38,6 +38,8 @@ export type PoolItem = {
   status: PoolStatus
   createdAt: string
   imageUrls: string[]
+  /** Vatandaştan ek bilgi istendi, yanıt bekleniyor. */
+  awaitingInfo?: boolean
   priority: Priority
   duplicateCount: number
   similarReports: SimilarReport[]
@@ -64,13 +66,16 @@ export type PoolReport = {
   description: string
   categoryCode: string
   categoryName: string
+  subcategoryCode: string | null
   subcategoryName: string | null
   city: string
   district: string | null
   locationText: string
   createdAt: string
   status: PoolStatus
+  /** Sunucudaki göreli adresler; JWT ister, AuthPhoto ile gösterilir. */
   imageUrls: string[]
+  awaitingInfo: boolean
   /** Sistem bu ihbarın kuruma ait olabileceğini düşünüyor; [relevanceReason] nedenini söyler. */
   relevant: boolean
   relevanceReason: string | null
@@ -102,7 +107,7 @@ export function sortByPriority<T extends { priority: Priority; createdAt: string
 
 /**
  * Havuz ihbarlarını kurumun adaylıklarıyla reportId üzerinden birleştirir.
- * Aday olmayan ihbar relevant: false olur; aday olan ihbarın gerekçesi birim · ilçe · kategori.
+ * Aday olmayan ya da adaylığı geri çekilen ihbar relevant: false olur; aday olan ihbarın gerekçesi birim · ilçe · kategori.
  */
 export function mergePool(items: PoolItem[], candidates: Candidate[], categories: Category[]): PoolReport[] {
   const byReport = new Map(candidates.map((c) => [c.reportId, c]))
@@ -111,12 +116,14 @@ export function mergePool(items: PoolItem[], candidates: Candidate[], categories
       const category = categories.find((c) => c.code === r.categoryCode)
       const categoryName = category?.name ?? r.categoryCode ?? 'Kategorisiz'
       const candidate = byReport.get(r.id) ?? null
+      const relevant = candidate !== null && candidate.status !== 'Withdrawn'
       return {
         id: r.id,
         title: r.title || categoryName,
         description: r.description,
         categoryCode: r.categoryCode ?? '',
         categoryName,
+        subcategoryCode: r.subcategoryCode,
         subcategoryName: category?.subcategories?.find((s) => s.code === r.subcategoryCode)?.name ?? null,
         city: r.city,
         district: r.district,
@@ -124,8 +131,9 @@ export function mergePool(items: PoolItem[], candidates: Candidate[], categories
         createdAt: r.createdAt,
         status: r.status,
         imageUrls: r.imageUrls,
-        relevant: candidate !== null,
-        relevanceReason: candidate
+        awaitingInfo: r.awaitingInfo ?? false,
+        relevant,
+        relevanceReason: relevant
           ? [`${candidate.departmentName} birimine yönlendirildi`, r.district ?? r.city, categoryName].join(' · ')
           : null,
         duplicateCount: r.duplicateCount,
@@ -150,7 +158,7 @@ export const fetchCategories = (token: string) => request<Category[]>(`${REPORT_
 
 export const REJECT_MIN_LENGTH = 10
 
-/** Üstlen. Başka kurum önce üstlendiyse sunucu 409 döner ([decisionError]). */
+/** Üstlen. Başka kurum önce üstlendiyse sunucu 409 ve nedenini döner ([decisionError]). */
 export async function acceptCandidate(token: string, candidateId: string): Promise<void> {
   await request(`${ROUTING_API}/Candidates/${candidateId}/accept`, { method: 'POST' }, token)
 }
@@ -160,9 +168,8 @@ export async function rejectCandidate(token: string, candidateId: string, reason
   await request(`${ROUTING_API}/Candidates/${candidateId}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }, token)
 }
 
-/** Üstlen/Reddet hatası için kullanıcıya gösterilecek cümle. */
+/** İşlem hatası için gösterilecek cümle; 409 nedenini (başka kurum üstlendi, geri çekildi…) sunucu yazar. */
 export function decisionError(err: unknown): string {
-  if (err instanceof ApiError && err.status === 409) return 'Bu ihbarı başka bir kurum üstlendi.'
   return err instanceof Error ? err.message : 'İşlem tamamlanamadı.'
 }
 
