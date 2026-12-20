@@ -127,6 +127,34 @@ void main() {
     expect(adapter.calls.single.responseType, ResponseType.bytes);
   });
 
+  test('ek bilgi: talepler eşlenir; yanıt Answer ve Files alanlarıyla gider', () async {
+    const answerUrl = 'POST http://report/api/Reports/a/info-requests/i1/answer';
+    final (repo, adapter) = _repo({
+      'GET http://report/api/Reports/mine': (200, [
+        {
+          'id': 'a', 'title': 'T', 'description': 'x', 'latitude': 39.9, 'longitude': 32.8, 'status': 'Pending', 'createdAt': '2026-12-18T10:00:00Z',
+          'awaitingInfo': true,
+          'infoRequests': [{'id': 'i1', 'question': 'Derinliği?', 'organizationName': 'ASKİ', 'createdAt': '2026-12-18T11:00:00Z', 'status': 'Open', 'answer': null, 'answeredAt': null, 'answerImageUrls': []}],
+        },
+      ]),
+      answerUrl: (200, {'id': 'i1'}),
+    });
+    final report = (await repo.myReports()).single;
+    expect(report.openInfoRequest?.question, 'Derinliği?');
+    expect(report.stage, ReportStage.awaitingInfo);
+
+    await repo.answerInfoRequest('a', 'i1', '20 cm', ['foto']);
+    final form = adapter.calls.last.data as FormData;
+    expect(Map.fromEntries(form.fields), {'Answer': '20 cm'});
+    expect(form.files.map((f) => f.key), ['Files']);
+
+    final (late, _) = _repo({answerUrl: (409, 'Bu talep zaten yanıtlandı.')});
+    await expectLater(
+      late.answerInfoRequest('a', 'i1', '20 cm', const []),
+      throwsA(isA<ReportRejected>().having((e) => e.message, 'message', 'Bu talep zaten yanıtlandı.')),
+    );
+  });
+
   test('liste: sunucu hatası NetworkFailure olur', () async {
     final (repo, _) = _repo({'GET http://report/api/Reports/mine': (401, null)});
     expect(repo.myReports(), throwsA(isA<NetworkFailure>()));

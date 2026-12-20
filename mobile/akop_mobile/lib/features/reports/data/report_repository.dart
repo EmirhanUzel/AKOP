@@ -23,6 +23,9 @@ abstract interface class ReportRepository {
   /// Sunucu aynı sorunun zaten bildirildiğini bulursa yeni ihbar o kayda bağlanır ve o kayıt döner.
   Future<DuplicateOf?> create(NewReport report);
 
+  /// Kurumun ek bilgi talebini yanıtlar: metin zorunlu, [photos] en çok 3 dosya yolu.
+  Future<void> answerInfoRequest(String reportId, String requestId, String answer, List<String> photos);
+
   /// [Report.imageUrls] içindeki bir fotoğrafın baytları.
   Future<Uint8List> image(String path);
 
@@ -133,6 +136,23 @@ class FakeReportRepository implements ReportRepository {
         priority: const ReportPriority(level: PriorityLevel.high, label: 'Yüksek', reasons: ['Trafiği engelliyor', 'Büyük hasar', '3 kişi bildirdi']),
         routing: const ReportRouting(state: RoutingState.proposed, organizations: [cankaya]),
       ),
+      Report(
+        id: 'ornek-7',
+        title: 'Rögar kapağı oynuyor',
+        status: ReportStatus.pending,
+        createdAt: now.subtract(const Duration(days: 1)),
+        locationText: 'Çankaya, Ankara',
+        categoryCode: 'ROAD_DAMAGE',
+        routing: const ReportRouting(state: RoutingState.proposed, organizations: [cankaya]),
+        infoRequests: [
+          InfoRequest(
+            id: 'talep-1',
+            question: 'Kapağın yakından bir fotoğrafını ekler misiniz?',
+            organizationName: 'Çankaya Belediyesi',
+            createdAt: now.subtract(const Duration(hours: 2)),
+          ),
+        ],
+      ),
     ];
   }
 
@@ -151,6 +171,9 @@ class FakeReportRepository implements ReportRepository {
 
   @override
   Future<DuplicateOf?> create(NewReport report) => Future<DuplicateOf?>.delayed(delay);
+
+  @override
+  Future<void> answerInfoRequest(String reportId, String requestId, String answer, List<String> photos) => Future<void>.delayed(delay);
 
   @override
   Future<Uint8List> image(String path) async => Uint8List(0);

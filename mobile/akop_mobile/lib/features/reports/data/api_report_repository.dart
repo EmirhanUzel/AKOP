@@ -21,7 +21,7 @@ Future<MultipartFile> jpegPart(String path) async {
 }
 
 /// ReportService ile konuşur: GET /api/Reports/mine, GET /api/Reports/{id}, GET /api/Reports/categories,
-/// POST /api/Reports/category-suggestions ve POST /api/Reports
+/// POST /api/Reports/{id}/info-requests/{requestId}/answer, POST /api/Reports/category-suggestions ve POST /api/Reports
 /// (multipart/form-data: metin alanları + `files` alanında 1-5 fotoğraf, tek istekte).
 /// Token ve 401 yenilemesi paylaşılan Dio'daki auth interceptor'ından gelir.
 class ApiReportRepository implements ReportRepository {
@@ -67,6 +67,18 @@ class ApiReportRepository implements ReportRepository {
     final data = _ok(res);
     final dup = data is Map<String, dynamic> ? data['duplicateOf'] : null;
     return dup is Map<String, dynamic> ? DuplicateOf.fromJson(dup) : null;
+  }
+
+  @override
+  Future<void> answerInfoRequest(String reportId, String requestId, String answer, List<String> photos) async {
+    final form = FormData.fromMap({
+      'Answer': answer,
+      'Files': [for (final p in photos) await _encode(p)],
+    });
+    final res = await _call(() => _dio.post<dynamic>('$_baseUrl/api/Reports/$reportId/info-requests/$requestId/answer', data: form));
+    // 404: talep kalktı, 409: zaten yanıtlandı; nedeni sunucu yazar
+    if (const [400, 404, 409].contains(res.statusCode)) throw ReportRejected(_message(res.data));
+    _ok(res);
   }
 
   /// Fotoğraf `Authorization` ister: istek paylaşılan Dio'dan geçtiği için token oradan eklenir.
@@ -147,6 +159,10 @@ class ApiReportRepository implements ReportRepository {
       routing: ReportRouting.fromJson(j['routing']),
       // Bağlı ihbarda ana ihbarın kimliği; detayda "daha önce bildirildi" notunu açar
       duplicateOfReportId: j['duplicateOfReportId'] is String ? j['duplicateOfReportId'] as String : null,
+      infoRequests: [
+        if (j['infoRequests'] case final List<dynamic> list)
+          for (final i in list) ?InfoRequest.fromJson(i),
+      ],
     );
   }
 

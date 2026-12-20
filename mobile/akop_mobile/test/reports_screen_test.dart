@@ -52,8 +52,9 @@ Future<void> _pumpHome(WidgetTester tester, ReportRepository reports) async {
 /// Çip satırı yatay kayar ve tembel yüklenir: ekran dışındaki çipi önce görünür yapıp dokunur.
 Future<void> _tapChip(WidgetTester tester, String label) async {
   if (find.text(label).evaluate().isEmpty) {
-    await tester.drag(find.byType(ListView).first, const Offset(800, 0)); // başa kaydır
+    await tester.drag(find.byType(ListView).first, const Offset(2000, 0)); // başa kaydır
     await tester.pumpAndSettle();
+    await tester.dragUntilVisible(find.text(label), find.byType(ListView).first, const Offset(-200, 0));
   }
   await tester.ensureVisible(find.text(label));
   await tester.pumpAndSettle();

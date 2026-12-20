@@ -3,13 +3,20 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../domain/report.dart';
 
-/// Kartta ve detayda tek satırlık kurum bilgisi ("Çankaya Belediyesi değerlendiriyor").
+/// Kartta tek satırlık bilgi: önce vatandaştan beklenen iş, yoksa kurum durumu. Gösterilecek bir şey yoksa null.
+String? trackingSummary(Report report) {
+  if (report.stage == ReportStage.awaitingInfo) return '${report.openInfoRequest!.organizationName} sizden ek bilgi istiyor';
+  final routing = report.routing;
+  return routing == null ? null : routingSummary(routing);
+}
+
+/// Tek satırlık kurum bilgisi ("Çankaya Belediyesi değerlendiriyor").
 String routingSummary(ReportRouting routing) {
   switch (routing.state) {
     case RoutingState.unrouted:
       return 'Uygun kurum aranıyor';
     case RoutingState.rejected:
-      return 'Kurumlar uygun bulmadı, inceleniyor';
+      return 'Kurumlar uygun bulmadı, manuel incelemede';
     case RoutingState.accepted:
       return routing.acceptedBy == null ? 'Bir kurum üstlendi' : '${routing.acceptedBy} üstlendi';
     case RoutingState.proposed:
@@ -62,9 +69,10 @@ class PriorityBadge extends StatelessWidget {
   }
 }
 
-enum _Step { done, current, problem, waiting }
+enum _Step { done, current, problem, action, waiting }
 
 /// Süreç zaman çizelgesi: alındı → önceliklendirildi → kuruma yönlendirildi → kurum değerlendirmesi → çözüldü.
+/// Kurum ek bilgi istediyse değerlendirmeden önce bir "Ek bilgi" adımı daha görünür.
 class StatusTimeline extends StatelessWidget {
   const StatusTimeline(this.report, {super.key});
 
@@ -79,7 +87,7 @@ class StatusTimeline extends StatelessWidget {
     final orgs = routing?.organizations ?? const <RoutedOrganization>[];
     final shownOrgs = state == RoutingState.accepted ? orgs.where((o) => o.name == routing!.acceptedBy).toList() : orgs;
     final orgLines = (shownOrgs.isEmpty ? orgs : shownOrgs)
-        .map((o) => o.departmentName == null ? o.name : '${o.name} · ${o.departmentName}')
+        .map((o) => '${o.name}${o.departmentName == null ? '' : ' · ${o.departmentName}'}${o.isRejected ? ' (uygun bulmadı)' : ''}')
         .join('\n');
 
     // Çözülen ihbarda önceki adımların hepsi tamamlanmış sayılır
@@ -89,14 +97,18 @@ class StatusTimeline extends StatelessWidget {
       ('İhbar alındı', _date(r.createdAt), _Step.done),
       ('Önceliklendirildi', r.priority?.label, after(r.priority == null ? _Step.current : _Step.done)),
       switch (state) {
-        RoutingState.unrouted => ('Uygun kurum aranıyor', null, after(_Step.current)),
+        RoutingState.unrouted => ('Uygun kurum aranıyor', 'Manuel incelemede', after(_Step.current)),
         null => ('Kuruma yönlendirilecek', null, after(_Step.waiting)),
         _ => ('Kuruma yönlendirildi', orgLines.isEmpty ? null : orgLines, _Step.done),
       },
+      if (r.infoRequests.lastOrNull case final info?)
+        info.isOpen
+            ? ('Ek bilgi istendi', '${info.organizationName} yanıtınızı bekliyor', after(_Step.action))
+            : ('Ek bilgi yanıtlandı', _date(info.answeredAt!), _Step.done),
       switch (state) {
         RoutingState.proposed => ('Kurum değerlendirmesi', 'Değerlendiriliyor', after(_Step.current)),
         RoutingState.accepted => ('Kurum değerlendirmesi', routingSummary(routing!), _Step.done),
-        RoutingState.rejected => ('Kurum değerlendirmesi', 'Kurumlar uygun bulmadı, inceleniyor', after(_Step.problem)),
+        RoutingState.rejected => ('Kurum değerlendirmesi', routingSummary(routing!), after(_Step.problem)),
         _ => ('Kurum değerlendirmesi', null, after(_Step.waiting)),
       },
       ('Çözüldü', null, resolved ? _Step.done : _Step.waiting),
@@ -130,12 +142,14 @@ class _TimelineRow extends StatelessWidget {
       _Step.done => (Icons.check_circle, AppColors.success),
       _Step.current => (Icons.radio_button_checked, AppColors.info),
       _Step.problem => (Icons.error, AppColors.warning),
+      _Step.action => (Icons.help, AppColors.warning),
       _Step.waiting => (Icons.radio_button_unchecked, AppColors.border),
     };
     final stateText = switch (step) {
       _Step.done => 'tamamlandı',
       _Step.current => 'sürüyor',
       _Step.problem => 'inceleniyor',
+      _Step.action => 'yanıtınız bekleniyor',
       _Step.waiting => 'bekliyor',
     };
     return Semantics(
