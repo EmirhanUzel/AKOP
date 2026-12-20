@@ -19,6 +19,6 @@ public class RouteOrganizationDto
     public string Name { get; set; } = "";
     public string DepartmentName { get; set; } = "";
 
-    // Proposed, Accepted, Rejected, Closed
+    // Proposed, Accepted, Rejected, Closed (geri çekilen adaylar listede yer almaz)
     public string Status { get; set; } = "";
 }

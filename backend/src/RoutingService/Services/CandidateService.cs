@@ -142,6 +142,8 @@ public class CandidateService : ICandidateService
                 throw new InvalidOperationException("Bu ihbarı zaten reddettiniz.");
             case CandidateStatus.Closed:
                 throw new InvalidOperationException("Bu ihbarı başka bir kurum üstlendi.");
+            case CandidateStatus.Withdrawn:
+                throw new InvalidOperationException("Bu ihbar başka bir ihbarla birleştirildi.");
         }
     }
 

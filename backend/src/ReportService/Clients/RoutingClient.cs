@@ -26,6 +26,18 @@ public class RoutingClient : IRoutingClient
         return (await response.Content.ReadFromJsonAsync<RouteSummary>())!.ToDto();
     }
 
+    public async Task WithdrawAsync(Guid reportId)
+    {
+        using var response = await _httpClient.PostAsync($"internal/routes/{reportId}/withdraw", null);
+
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            throw new InvalidOperationException(await response.Content.ReadAsStringAsync());
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<Dictionary<Guid, RoutingDto>> GetSummariesAsync(IReadOnlyCollection<Guid> reportIds)
     {
         if (reportIds.Count == 0)

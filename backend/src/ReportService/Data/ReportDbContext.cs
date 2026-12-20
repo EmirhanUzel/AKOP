@@ -14,6 +14,8 @@ public class ReportDbContext : DbContext
 
     public DbSet<ReportImage> ReportImages { get; set; } = null!;
 
+    public DbSet<ReportLinkEvent> ReportLinkEvents { get; set; } = null!;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -106,6 +108,21 @@ public class ReportDbContext : DbContext
                 .WithMany(report => report.Images)
                 .HasForeignKey(image => image.ReportId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ReportLinkEvent>(entity =>
+        {
+            entity.HasKey(linkEvent => linkEvent.Id);
+
+            entity.Property(linkEvent => linkEvent.Action)
+                .HasConversion<string>()
+                .HasMaxLength(20);
+
+            entity.Property(linkEvent => linkEvent.ByUserId)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.HasIndex(linkEvent => linkEvent.ReportId);
         });
     }
 }

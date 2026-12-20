@@ -45,6 +45,14 @@ public class CandidateRepository : ICandidateRepository
             .ToListAsync();
     }
 
+    public async Task<List<ReportCandidate>> GetByReportIdForUpdateAsync(Guid reportId)
+    {
+        return await _routingDbContext.ReportCandidates
+            .Where(candidate => candidate.ReportId == reportId)
+            .OrderBy(candidate => candidate.ProposedAt)
+            .ToListAsync();
+    }
+
     public async Task AddRangeAsync(IEnumerable<ReportCandidate> candidates)
     {
         await _routingDbContext.ReportCandidates.AddRangeAsync(candidates);

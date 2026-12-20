@@ -8,6 +8,7 @@ public interface ICandidateRepository
     Task<List<ReportCandidate>> GetByOrganizationIdAsync(Guid organizationId);
     Task<ReportCandidate?> GetForUpdateAsync(Guid candidateId);
     Task<List<ReportCandidate>> GetOthersForUpdateAsync(Guid reportId, Guid candidateId);
+    Task<List<ReportCandidate>> GetByReportIdForUpdateAsync(Guid reportId);
     Task AddRangeAsync(IEnumerable<ReportCandidate> candidates);
     void AddDecision(RoutingDecision decision);
     Task SaveChangesAsync();

@@ -6,4 +6,5 @@ public interface IRouteService
 {
     Task<RouteSummaryDto> RouteAsync(CreateRouteDto dto);
     Task<List<RouteSummaryDto>> GetSummariesAsync(IReadOnlyCollection<Guid> reportIds);
+    Task<RouteSummaryDto> WithdrawAsync(Guid reportId);
 }

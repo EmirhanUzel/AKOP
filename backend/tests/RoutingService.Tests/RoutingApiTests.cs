@@ -284,4 +284,91 @@ public class RoutingApiTests : IDisposable
         Assert.Equal("Rejected", summary.State);
         Assert.All(summary.Organizations, organization => Assert.Equal("Rejected", organization.Status));
     }
+
+    private Task<HttpResponseMessage> Withdraw(Guid reportId)
+    {
+        return _factory.ServiceClient().PostAsync($"/internal/routes/{reportId}/withdraw", null);
+    }
+
+    [Fact]
+    public async Task Withdraw_RequiresServiceKey()
+    {
+        var response = await _factory.ServiceClient(null).PostAsync($"/internal/routes/{Guid.NewGuid()}/withdraw", null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Withdraw_HidesCandidates_AndReportIsUnrouted()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+
+        var response = await Withdraw(reportId);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var summary = await Summary(reportId);
+        Assert.Equal("Unrouted", summary.State);
+        Assert.Empty(summary.Organizations);
+        Assert.Equal("Withdrawn", (await Mine(Cankaya)).Single().Status);
+    }
+
+    [Fact]
+    public async Task Withdrawn_CannotBeAccepted()
+    {
+        await Route(Guid.NewGuid());
+        var candidateId = (await Mine(Cankaya)).Single().Id;
+        await Withdraw((await Mine(Cankaya)).Single().ReportId);
+
+        var response = await Accept(Cankaya, candidateId);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("birleştirildi", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Withdraw_AfterAccept_Is409()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        await Accept(Cankaya, (await Mine(Cankaya)).Single().Id);
+
+        var response = await Withdraw(reportId);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Accepted", (await Summary(reportId)).State);
+    }
+
+    [Fact]
+    public async Task Withdraw_KeepsRejections()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        await Reject(Cankaya, (await Mine(Cankaya)).Single().Id, "Bu bölge bizim sorumluluğumuzda değil.");
+
+        await Withdraw(reportId);
+
+        Assert.Equal("Rejected", (await Mine(Cankaya)).Single().Status);
+        Assert.Equal("Withdrawn", (await Mine(Buyuksehir)).Single().Status);
+
+        // Ayrılınca yalnızca geri çekilen aday açılır
+        await Route(reportId);
+
+        Assert.Equal("Rejected", (await Mine(Cankaya)).Single().Status);
+        Assert.Equal("Proposed", (await Mine(Buyuksehir)).Single().Status);
+    }
+
+    [Fact]
+    public async Task RouteAgain_AfterWithdraw_RestoresCandidates()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        await Withdraw(reportId);
+
+        var summary = await Route(reportId);
+
+        Assert.Equal("Proposed", summary.State);
+        Assert.Equal(2, summary.Organizations.Count);
+        Assert.Equal(1, _factory.Institution.Calls);
+    }
 }
