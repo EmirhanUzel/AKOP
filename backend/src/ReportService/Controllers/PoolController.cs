@@ -36,6 +36,27 @@ public class PoolController : ControllerBase
         return Ok(await _reportService.GetPoolAsync(reviewer.City));
     }
 
+    // İnceleme kuyruğu: havuzdaki ihbarlardan bir insanın bakması gerekenler, nedenleriyle
+    [HttpGet("~/api/Reports/review-queue")]
+    public async Task<IActionResult> GetReviewQueue()
+    {
+        var (reviewer, error) = await CurrentOrganization.ResolveAsync(this, _organizationClient);
+
+        if (reviewer == null)
+        {
+            return error!;
+        }
+
+        try
+        {
+            return Ok(await _reportService.GetReviewQueueAsync(reviewer.City));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Yönlendirme servisine ulaşılamadı; kuyruk oluşturulamadı.");
+        }
+    }
+
     [HttpGet("{reportId:guid}/images/{imageId:guid}")]
     public async Task<IActionResult> GetImage(Guid reportId, Guid imageId)
     {
