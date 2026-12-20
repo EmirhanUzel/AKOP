@@ -118,6 +118,9 @@ namespace ReportService.Migrations
                     b.PrimitiveCollection<float[]>("Embedding")
                         .HasColumnType("real[]");
 
+                    b.Property<Guid?>("InfoRequestId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("ReportId")
                         .HasColumnType("uuid");
 
@@ -137,6 +140,54 @@ namespace ReportService.Migrations
                         .IsUnique();
 
                     b.ToTable("ReportImages");
+                });
+
+            modelBuilder.Entity("ReportService.Models.ReportInfoRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Answer")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OrganizationName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("ReportId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RequestedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReportId");
+
+                    b.HasIndex(new[] { "ReportId" }, "IX_ReportInfoRequests_ReportId_Open")
+                        .IsUnique()
+                        .HasFilter("\"AnsweredAt\" IS NULL");
+
+                    b.ToTable("ReportInfoRequests");
                 });
 
             modelBuilder.Entity("ReportService.Models.ReportLinkEvent", b =>
@@ -196,6 +247,15 @@ namespace ReportService.Migrations
                         .IsRequired();
 
                     b.Navigation("Report");
+                });
+
+            modelBuilder.Entity("ReportService.Models.ReportInfoRequest", b =>
+                {
+                    b.HasOne("ReportService.Models.Report", null)
+                        .WithMany()
+                        .HasForeignKey("ReportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ReportService.Models.Report", b =>

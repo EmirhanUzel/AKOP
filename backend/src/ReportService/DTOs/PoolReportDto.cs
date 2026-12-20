@@ -17,8 +17,11 @@ public class PoolReportDto
     public string Status { get; set; } = "";
     public DateTime CreatedAt { get; set; }
 
-    // shortcut: fotoğraf ucu yalnızca vatandaşa açık; kurum erişimi gelene kadar boş
+    // Göreli adresler (/api/Reports/pool/{id}/images/{imageId}); ek bilgi yanıtıyla gelen fotoğraflar dahil
     public List<string> ImageUrls { get; set; } = new();
+
+    // Vatandaştan ek bilgi istendi, yanıt bekleniyor
+    public bool AwaitingInfo { get; set; }
 
     public PriorityDto Priority { get; set; } = new();
 

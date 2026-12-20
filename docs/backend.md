@@ -166,13 +166,19 @@ python3 backend/scripts/seed_demo.py
 |---|---|
 | `POST /api/Reports` | İhbar oluşturur. Yanıtta `city`, `district`, `priority`, `routing`, bağlandıysa `duplicateOf` |
 | `GET /api/Reports/mine` | Vatandaşın ihbarları; `reportCount`, `priority`, `routing` ile |
-| `GET /api/Reports/{id}` | Tek ihbar |
+| `GET /api/Reports/{id}` | Tek ihbar; `awaitingInfo` ve `infoRequests` (kurumun soruları ve yanıtlar) ile |
+| `POST /api/Reports/{id}/info-requests/{requestId}/answer` | Ek bilgi talebini yanıtla (multipart: `Answer`, en fazla 3 `Files`) |
 
 ### Kurum (OrgManager, FieldStaff)
 
 | Uç | Rol | Açıklama |
 |---|---|---|
-| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla |
+| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla; `imageUrls`, `awaitingInfo` ile |
+| `GET /api/Reports/pool/{id}/images/{imageId}` | ikisi | İhbar fotoğrafı (yalnızca kurumun ilindeki ihbarlar) |
+| `POST /api/Reports/{id}/info-requests` | ikisi | Vatandaştan ek bilgi iste `{ question }` (10–500 karakter). Açık talep varsa 409 |
+| `GET /api/Reports/{id}/info-requests` | ikisi | İhbarın ek bilgi talepleri ve yanıtları |
+| `POST /api/Reports/{id}/merge` | OrgManager | İhbarı (grubuyla) başka bir ihbarın grubuna bağla `{ targetReportId }` |
+| `POST /api/Reports/{id}/unlink` | OrgManager | "Benzer değil": bağlı ihbarı gruptan ayır, kendi başına yönlendirilir |
 | `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar |
 | `POST /api/Candidates/{id}/accept` | OrgManager | Üstlen. Başkası üstlendiyse 409 |
 | `POST /api/Candidates/{id}/reject` | OrgManager | Reddet. Gerekçe en az 10 karakter |
@@ -185,6 +191,7 @@ python3 backend/scripts/seed_demo.py
 |---|---|
 | `GET /api/Organizations/responsible?category=&city=&district=` | RoutingService |
 | `POST /internal/routes`, `GET /internal/routes?reportIds=` | ReportService |
+| `POST /internal/routes/{reportId}/withdraw` | ReportService (elle birleştirmede) |
 | `POST /internal/reports/{id}/accepted` | RoutingService |
 
 ### Öncelik
@@ -200,4 +207,7 @@ ağırlıklar `ReportService/Priority/PriorityCalculator.cs` başında. Seviyele
 - RoutingService ya da InstitutionService kapalıyken gelen ihbar kendiliğinden yeniden
   yönlendirilmez; `/internal/routes` idempotent olduğu için sonradan çağrılabilir.
 - Eski ihbarların il/ilçesi boş; havuzda görünmezler.
-- Havuzda fotoğraf ve benzer ihbar listesi (`imageUrls`, `similarReports`) henüz boş.
+- Havuzda benzer ihbar listesi (`similarReports`) henüz boş.
+- Ek bilgi talebi ve birleştirme kurumun ilindeki her ihbarda yapılabilir; kurumun o ihbarın
+  adayı olması şartı yok (havuzla aynı kapsam).
+- Ek bilgi talebinde bildirim yok; mobil uygulama ihbar detayını yenileyince görür.

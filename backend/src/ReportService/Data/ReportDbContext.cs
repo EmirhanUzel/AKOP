@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+
+using ReportService.Constants;
 using ReportService.Models;
 
 namespace ReportService.Data;
@@ -15,6 +17,8 @@ public class ReportDbContext : DbContext
     public DbSet<ReportImage> ReportImages { get; set; } = null!;
 
     public DbSet<ReportLinkEvent> ReportLinkEvents { get; set; } = null!;
+
+    public DbSet<ReportInfoRequest> ReportInfoRequests { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -123,6 +127,38 @@ public class ReportDbContext : DbContext
                 .HasMaxLength(100);
 
             entity.HasIndex(linkEvent => linkEvent.ReportId);
+        });
+
+        modelBuilder.Entity<ReportInfoRequest>(entity =>
+        {
+            entity.HasKey(infoRequest => infoRequest.Id);
+
+            entity.Property(infoRequest => infoRequest.Question)
+                .IsRequired()
+                .HasMaxLength(InfoRequestLimits.QuestionMaxLength);
+
+            entity.Property(infoRequest => infoRequest.Answer)
+                .HasMaxLength(InfoRequestLimits.AnswerMaxLength);
+
+            entity.Property(infoRequest => infoRequest.RequestedByUserId)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(infoRequest => infoRequest.OrganizationName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.HasIndex(infoRequest => infoRequest.ReportId);
+
+            // Aynı ihbarda tek açık talep; aynı anda iki talep gelirse ikincisi veritabanında reddedilir
+            entity.HasIndex(infoRequest => infoRequest.ReportId, "IX_ReportInfoRequests_ReportId_Open")
+                .IsUnique()
+                .HasFilter("\"AnsweredAt\" IS NULL");
+
+            entity.HasOne<Report>()
+                .WithMany()
+                .HasForeignKey(infoRequest => infoRequest.ReportId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
