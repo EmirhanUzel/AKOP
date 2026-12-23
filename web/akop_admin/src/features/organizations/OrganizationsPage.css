@@ -211,3 +211,11 @@
   padding: 12px 8px;
   border-bottom: 1px solid var(--color-border);
 }
+
+.org-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}

@@ -1,51 +1,40 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ApiError } from '../../core/api/http'
+import { useMemo, useState } from 'react'
+import { useLive } from '../../core/api/useLive'
+import { setUrlParam, useUrlParam } from '../../core/urlParams'
+import LoadError from '../../shared/components/LoadError'
 import {
   fetchPool,
   PRIORITY_LABEL,
   relativeTime,
   STATUS_LABEL,
   type PoolReport,
-  type PoolStatus,
-  type PriorityLevel,
 } from './pool'
 import ReportDetail, { PriorityBadge } from './ReportDetail'
 import ReviewToast from './ReviewToast'
 import './PoolPage.css'
 
+/** Adresten gelen değer [labels] anahtarlarından biri değilse süzgeç boş sayılır. */
+const oneOf = <K extends string>(labels: Record<K, string>, value: string) => (Object.keys(labels) as K[]).find((k) => k === value) ?? ''
+
 /** Kurumun ihbar havuzu: öncelik sırasında ihbarlar, kuruma yönlendirilenler için bildirim, ayrıntı ve Üstlen/Reddet. */
 export default function PoolPage({ token, onSignOut }: { token: string; onSignOut?: () => void }) {
-  const [reports, setReports] = useState<PoolReport[] | null>(null)
-  const [error, setError] = useState('')
-  const [onlyRelevant, setOnlyRelevant] = useState(false)
-  const [category, setCategory] = useState('')
-  const [status, setStatus] = useState<PoolStatus | ''>('')
-  const [level, setLevel] = useState<PriorityLevel | ''>('')
+  const { data: reports, error, refetch, setData } = useLive(['pool'], () => fetchPool(token), onSignOut)
+  const onlyRelevant = useUrlParam('ilgili') === '1'
+  const categoryParam = useUrlParam('kategori')
+  const status = oneOf(STATUS_LABEL, useUrlParam('durum'))
+  const level = oneOf(PRIORITY_LABEL, useUrlParam('oncelik'))
+  const selectedId = useUrlParam('ihbar')
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
-  const [version, setVersion] = useState(0)
   const [seen, setSeen] = useState<Set<string>>(new Set())
-
-  useEffect(() => {
-    let active = true
-    fetchPool(token)
-      .then((list) => active && setReports(list))
-      .catch((err) => {
-        if (!active) return
-        if (err instanceof ApiError && err.status === 401) onSignOut?.()
-        setError('İhbarlar yüklenemedi.')
-      })
-    return () => {
-      active = false
-    }
-  }, [token, onSignOut, version])
 
   const categories = useMemo(() => {
     const map = new Map<string, string>()
     for (const r of reports ?? []) map.set(r.categoryCode, r.categoryName)
     return [...map]
   }, [reports])
+  // Kategorinin son ihbarı da listeden düştüyse süzgeç kalkar
+  const category = categories.some(([code]) => code === categoryParam) ? categoryParam : ''
 
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('tr')
@@ -57,23 +46,23 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
       .filter((r) => !q || `${r.title} ${r.description} ${r.locationText} ${r.district ?? ''}`.toLocaleLowerCase('tr').includes(q))
   }, [reports, onlyRelevant, category, status, level, query])
 
-  const unseen = (reports ?? []).filter((r) => r.relevant && r.status === 'Pending' && !seen.has(r.id))
+  const unseen = (reports ?? []).filter((r) => r.relevant && r.status === 'Pending' && r.id !== selectedId && !seen.has(r.id))
   const selected = reports?.find((r) => r.id === selectedId) ?? null
 
   function open(r: PoolReport) {
-    setSelectedId(r.id)
+    setUrlParam('ihbar', r.id)
     setSeen((s) => new Set(s).add(r.id))
   }
 
-  // Karar sonrası liste yeniden çekilmez; yalnız o ihbar güncellenir
+  // Karar hemen listeye yazılır; sunucudaki hâli sonraki yenilemede gelir
   function update(id: string, change: (r: PoolReport) => PoolReport) {
-    setReports((list) => list && list.map((r) => (r.id === id ? change(r) : r)))
+    void setData((list) => list.map((r) => (r.id === id ? change(r) : r)))
   }
 
   // Kategori ya da birim değişince yönlendirme de değişir; liste sunucudan tazelenir
   function reviewed(message: string) {
     setNotice(message)
-    setVersion((v) => v + 1)
+    void refetch()
   }
 
   return (
@@ -84,7 +73,7 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
           <p>
             <strong>{unseen.length} yeni ihbar</strong> kurumunuzla ilgili olabilir.
           </p>
-          <button type="button" onClick={() => setOnlyRelevant(true)}>Göster</button>
+          <button type="button" onClick={() => setUrlParam('ilgili', '1')}>Göster</button>
         </div>
       )}
 
@@ -99,31 +88,31 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <select aria-label="Kategori" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select aria-label="Kategori" value={category} onChange={(e) => setUrlParam('kategori', e.target.value)}>
             <option value="">Tüm kategoriler</option>
             {categories.map(([code, name]) => (
               <option key={code} value={code}>{name}</option>
             ))}
           </select>
-          <select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value as PoolStatus | '')}>
+          <select aria-label="Durum" value={status} onChange={(e) => setUrlParam('durum', e.target.value)}>
             <option value="">Tüm durumlar</option>
             {Object.entries(STATUS_LABEL).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
-          <select aria-label="Öncelik" value={level} onChange={(e) => setLevel(e.target.value as PriorityLevel | '')}>
+          <select aria-label="Öncelik" value={level} onChange={(e) => setUrlParam('oncelik', e.target.value)}>
             <option value="">Tüm öncelikler</option>
             {Object.entries(PRIORITY_LABEL).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
           <label className="pool-toggle">
-            <input type="checkbox" checked={onlyRelevant} onChange={(e) => setOnlyRelevant(e.target.checked)} />
+            <input type="checkbox" checked={onlyRelevant} onChange={(e) => setUrlParam('ilgili', e.target.checked ? '1' : '')} />
             Yalnızca kurumumla ilgili olabilecekler
           </label>
         </div>
 
-        {error && <p className="org-form-error" role="alert">{error}</p>}
+        {error && <LoadError message="İhbarlar yüklenemedi." onRetry={refetch} />}
         {!reports && !error && <p className="org-note">Yükleniyor…</p>}
         {reports && shown.length === 0 && <p className="org-note">Bu filtrelere uyan ihbar yok.</p>}
 
@@ -160,7 +149,7 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
           token={token}
           onChange={(change) => update(selected.id, change)}
           onReviewed={reviewed}
-          onClose={() => setSelectedId(null)}
+          onClose={() => setUrlParam('ihbar', '')}
         />
       )}
 

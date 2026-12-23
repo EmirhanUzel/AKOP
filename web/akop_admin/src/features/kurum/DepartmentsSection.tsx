@@ -1,13 +1,22 @@
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useState, type SubmitEvent } from 'react'
 import { ApiError } from '../../core/api/http'
-import { createDepartment, fetchDepartments, type Department } from './departments'
-import { fetchCategories, type Category } from './pool'
+import { useLive } from '../../core/api/useLive'
+import LoadError from '../../shared/components/LoadError'
+import { createDepartment, fetchDepartments } from './departments'
+import { fetchCategories } from './pool'
 
 /** Kurumum → Birimler: birim listesi ve ekleme formu. İhbarlar birimin kategorilerine göre kuruma yönlendirilir. */
 export default function DepartmentsSection({ token, onSignOut }: { token: string; onSignOut: () => void }) {
-  const [departments, setDepartments] = useState<Department[] | null>(null)
-  const [categories, setCategories] = useState<Category[]>([])
-  const [loadError, setLoadError] = useState('')
+  const { data, error, refetch, setData } = useLive(
+    ['departments'],
+    async () => {
+      const [departments, categories] = await Promise.all([fetchDepartments(token), fetchCategories(token)])
+      return { departments, categories }
+    },
+    onSignOut,
+  )
+  const departments = data?.departments
+  const categories = data?.categories ?? []
 
   const [name, setName] = useState('')
   const [codes, setCodes] = useState<string[]>([])
@@ -15,24 +24,6 @@ export default function DepartmentsSection({ token, onSignOut }: { token: string
   const [codesError, setCodesError] = useState('')
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    let active = true
-    Promise.all([fetchDepartments(token), fetchCategories(token)])
-      .then(([d, c]) => {
-        if (!active) return
-        setDepartments(d)
-        setCategories(c)
-      })
-      .catch((err) => {
-        if (!active) return
-        if (err instanceof ApiError && err.status === 401) onSignOut()
-        setLoadError(err instanceof Error ? err.message : 'Birimler yüklenemedi.')
-      })
-    return () => {
-      active = false
-    }
-  }, [token, onSignOut])
 
   const categoryName = (code: string) => categories.find((c) => c.code === code)?.name ?? code
   const toggle = (code: string) => setCodes((list) => (list.includes(code) ? list.filter((c) => c !== code) : [...list, code]))
@@ -47,7 +38,7 @@ export default function DepartmentsSection({ token, onSignOut }: { token: string
     setSaving(true)
     try {
       const created = await createDepartment(token, { name: name.trim(), categoryCodes: codes })
-      setDepartments((list) => [...(list ?? []), created])
+      await setData((d) => ({ ...d, departments: [...d.departments, created] }))
       setName('')
       setCodes([])
     } catch (err) {
@@ -62,8 +53,8 @@ export default function DepartmentsSection({ token, onSignOut }: { token: string
     <>
       <section className="org-card" aria-labelledby="dept-list-title">
         <h2 id="dept-list-title">Birimler</h2>
-        {loadError && <p className="org-form-error" role="alert">{loadError}</p>}
-        {!departments && !loadError && <p className="org-note">Yükleniyor…</p>}
+        {error && <LoadError message={error.message} onRetry={refetch} />}
+        {!departments && !error && <p className="org-note">Yükleniyor…</p>}
         {departments?.length === 0 && (
           <p className="dept-warning" role="status">Birim tanımlamadan size ihbar yönlendirilmez.</p>
         )}

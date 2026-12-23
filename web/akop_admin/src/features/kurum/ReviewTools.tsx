@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useLive } from '../../core/api/useLive'
+import LoadError from '../../shared/components/LoadError'
 import AuthPhoto from './AuthPhoto'
 import type { Department } from './departments'
 import { relativeTime, type Candidate, type Category, type PoolReport } from './pool'
@@ -11,7 +13,6 @@ import {
   requestInfo,
   routingResult,
   type InfoRequest,
-  type ReviewToolsData,
 } from './review'
 import { useAction } from './useAction'
 import './ReviewPage.css'
@@ -20,21 +21,9 @@ type Props = { report: PoolReport; token: string; onReviewed: (message: string) 
 
 /** İhbar ayrıntısındaki inceleme işlemleri: ek bilgi talebi, kategori ve birim değiştirme. */
 export default function ReviewTools({ report: r, token, onReviewed }: Props) {
-  const [data, setData] = useState<ReviewToolsData | null>(null)
-  const [failed, setFailed] = useState(false)
+  const { data, error, refetch, setData } = useLive(['review-tools', r.id], () => fetchReviewTools(token, r.id))
 
-  useEffect(() => {
-    let active = true
-    fetchReviewTools(token, r.id)
-      .then((d) => active && setData(d))
-      .catch(() => active && setFailed(true))
-    return () => {
-      active = false
-    }
-  }, [token, r.id])
-
-  if (failed) return <p className="org-note review-tools">İnceleme işlemleri yüklenemedi.</p>
-  if (!data) return null
+  if (!data) return error && <LoadError message="İnceleme işlemleri yüklenemedi." onRetry={refetch} />
 
   const { infoRequests, categories, departments } = data
   const open = r.status !== 'Resolved'
@@ -56,7 +45,7 @@ export default function ReviewTools({ report: r, token, onReviewed }: Props) {
               <InfoForm
                 onSend={async (question) => {
                   const created = await requestInfo(token, r.id, question)
-                  setData({ ...data, infoRequests: [...infoRequests, created] })
+                  await setData((d) => ({ ...d, infoRequests: [...d.infoRequests, created] }))
                   onReviewed('Ek bilgi talebi vatandaşa iletildi.')
                 }}
               />

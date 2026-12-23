@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { IDENTITY_API, request } from './core/api/http'
+import { queryClient } from './core/api/useLive'
+import { clearUrlParams, openTab, useUrlParam } from './core/urlParams'
 import KurumPage from './features/kurum/KurumPage'
 import LoginPage from './features/auth/LoginPage'
 import { LOGIN_COPY, type LoginKind } from './features/auth/loginKinds'
@@ -15,23 +18,32 @@ function App() {
     const saved = loadSession()
     return saved?.role === LOGIN_COPY[kind].role ? saved : null
   })
-  const [page, setPage] = useState<AdminPage>('organizations')
+  const page: AdminPage = useUrlParam('sekme') === 'types' ? 'types' : 'organizations'
 
   function update(next: Session | null) {
     saveSession(next)
     setSession(next)
-    setPage('organizations')
+  }
+
+  function signOut() {
+    const refreshToken = loadSession()?.refreshToken
+    if (refreshToken) {
+      // Sunucuya ulaşılamazsa da yerel çıkış yapılır
+      request(`${IDENTITY_API}/Auth/logout`, { method: 'POST', body: JSON.stringify({ refreshToken }) }).catch(() => {})
+    }
+    update(null)
+    // Sonraki kullanıcı öncekinin verisini ve süzgeçlerini görmesin
+    queryClient.clear()
+    clearUrlParams()
   }
 
   if (!session) return <LoginPage kind={kind} onLoggedIn={update} />
-
-  const signOut = () => update(null)
   if (kind === 'kurum') return <KurumPage token={session.token} onSignOut={signOut} />
 
   return (
     <AdminLayout
       page={page}
-      onNavigate={setPage}
+      onNavigate={openTab}
       onSignOut={signOut}
       title={page === 'organizations' ? 'Kurumlar' : 'Kurum türleri'}
     >

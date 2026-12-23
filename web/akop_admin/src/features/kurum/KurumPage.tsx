@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
-import { ApiError, INSTITUTION_API, request } from '../../core/api/http'
+import { INSTITUTION_API, request } from '../../core/api/http'
+import { useLive } from '../../core/api/useLive'
+import { openTab, useUrlParam } from '../../core/urlParams'
 import AdminLayout from '../../shared/components/AdminLayout'
+import LoadError from '../../shared/components/LoadError'
 import DepartmentsSection from './DepartmentsSection'
 import PoolPage from './PoolPage'
 import ReviewPage from './ReviewPage'
@@ -26,29 +28,19 @@ const TABS: { id: KurumTab; label: string }[] = [
 
 /** Kurum paneli: ihbar havuzu, manuel inceleme ve kurum bilgileri (GET /api/Organizations/me). */
 export default function KurumPage({ token, onSignOut }: { token: string; onSignOut: () => void }) {
-  const [org, setOrg] = useState<Organization | null>(null)
-  const [error, setError] = useState('')
-  const [tab, setTab] = useState<KurumTab>('pool')
-
-  useEffect(() => {
-    let active = true
-    request<Organization>(`${INSTITUTION_API}/Organizations/me`, {}, token)
-      .then((o) => active && setOrg(o))
-      .catch((err) => {
-        if (!active) return
-        if (err instanceof ApiError && err.status === 401) onSignOut()
-        setError(err instanceof Error ? err.message : 'Bir hata oluştu.')
-      })
-    return () => {
-      active = false
-    }
-  }, [token, onSignOut])
+  const param = useUrlParam('sekme')
+  const tab = TABS.find((t) => t.id === param)?.id ?? 'pool'
+  const { data: org, error, refetch } = useLive(
+    ['org'],
+    () => request<Organization>(`${INSTITUTION_API}/Organizations/me`, {}, token),
+    onSignOut,
+  )
 
   return (
     <AdminLayout
       pages={TABS}
       page={tab}
-      onNavigate={setTab}
+      onNavigate={openTab}
       onSignOut={onSignOut}
       title={tab === 'org' ? 'Kurumum' : org?.name ?? (tab === 'pool' ? 'İhbar havuzu' : 'İnceleme')}
     >
@@ -56,7 +48,7 @@ export default function KurumPage({ token, onSignOut }: { token: string; onSignO
       {tab === 'review' && <ReviewPage token={token} onSignOut={onSignOut} />}
       {tab === 'org' && <section className="org-card" aria-labelledby="kurum-title">
         <h2 id="kurum-title">Kurum bilgileri</h2>
-        {error && <p className="org-form-error" role="alert">{error}</p>}
+        {error && <LoadError message={error.message} onRetry={refetch} />}
         {!org && !error && <p className="org-note">Yükleniyor…</p>}
         {org && (
           <dl className="kurum-info">

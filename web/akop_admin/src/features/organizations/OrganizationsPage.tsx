@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
+import { useCallback, useState, type SubmitEvent } from 'react'
 import { ApiError, INSTITUTION_API, request } from '../../core/api/http'
+import { useLive } from '../../core/api/useLive'
+import LoadError from '../../shared/components/LoadError'
 import ManagerForm from './ManagerForm'
 import './OrganizationsPage.css'
 
@@ -19,10 +21,19 @@ type Errors = { name?: string; type?: string; city?: string }
 const NEW_TYPE = '__new__'
 
 export default function OrganizationsPage({ token, onSignOut }: { token: string; onSignOut: () => void }) {
-  const [organizations, setOrganizations] = useState<Organization[]>([])
-  const [types, setTypes] = useState<OrganizationType[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const { data, error, refetch, setData } = useLive(
+    ['organizations'],
+    async () => {
+      const [organizations, types] = await Promise.all([
+        request<Organization[]>(`${INSTITUTION_API}/Organizations`, {}, token),
+        request<OrganizationType[]>(`${INSTITUTION_API}/OrganizationTypes`, {}, token),
+      ])
+      return { organizations, types }
+    },
+    onSignOut,
+  )
+  const organizations = data?.organizations ?? []
+  const types = data?.types ?? []
 
   const [name, setName] = useState('')
   const [typeId, setTypeId] = useState('')
@@ -48,24 +59,6 @@ export default function OrganizationsPage({ token, onSignOut }: { token: string;
     },
     [onSignOut],
   )
-
-  useEffect(() => {
-    let active = true
-    Promise.all([
-      request<Organization[]>(`${INSTITUTION_API}/Organizations`, {}, token),
-      request<OrganizationType[]>(`${INSTITUTION_API}/OrganizationTypes`, {}, token),
-    ])
-      .then(([orgs, orgTypes]) => {
-        if (!active) return
-        setOrganizations(orgs)
-        setTypes(orgTypes)
-      })
-      .catch((err) => active && setLoadError(messageOf(err)))
-      .finally(() => active && setLoading(false))
-    return () => {
-      active = false
-    }
-  }, [token, messageOf])
 
   async function addOrganization(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -93,7 +86,7 @@ export default function OrganizationsPage({ token, onSignOut }: { token: string;
         },
         token,
       )
-      setOrganizations((list) => [created, ...list])
+      await setData((d) => ({ ...d, organizations: [created, ...d.organizations] }))
       setName('')
       setCity('')
       setDistrict('')
@@ -114,7 +107,7 @@ export default function OrganizationsPage({ token, onSignOut }: { token: string;
         { method: 'POST', body: JSON.stringify({ name: newType }) },
         token,
       )
-      setTypes((list) => [...list, created])
+      await setData((d) => ({ ...d, types: [...d.types, created] }))
       setTypeId(String(created.id))
       setNewType('')
       setAddingType(false)
@@ -211,9 +204,9 @@ export default function OrganizationsPage({ token, onSignOut }: { token: string;
       <section className="org-card" aria-labelledby="list-title">
         <h2 id="list-title">Kayıtlı kurumlar</h2>
         {notice && <p className="org-notice" role="status">{notice}</p>}
-        {loading && <p className="org-note">Yükleniyor…</p>}
-        {loadError && <p className="org-form-error" role="alert">{loadError}</p>}
-        {!loading && !loadError && organizations.length === 0 && (
+        {!data && !error && <p className="org-note">Yükleniyor…</p>}
+        {error && <LoadError message={error.message} onRetry={refetch} />}
+        {data && organizations.length === 0 && (
           <p className="org-note">Henüz kurum eklenmemiş.</p>
         )}
         {organizations.length > 0 && (

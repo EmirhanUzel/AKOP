@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
-import { ApiError } from '../../core/api/http'
+import { useState } from 'react'
+import { useLive } from '../../core/api/useLive'
+import { setUrlParam, useUrlParam } from '../../core/urlParams'
+import LoadError from '../../shared/components/LoadError'
 import { decisionError, relativeTime } from './pool'
 import ReportDetail, { PriorityBadge } from './ReportDetail'
 import {
@@ -24,47 +26,27 @@ const has = (r: ReviewReport, code: ReviewReasonCode) => r.reasons.some((x) => x
 
 /** Manuel inceleme: sistemin tek başına sonuçlandıramadığı ihbarlar, nedenleri ve yapılabilecek işlemler. */
 export default function ReviewPage({ token, onSignOut }: { token: string; onSignOut?: () => void }) {
-  const [reports, setReports] = useState<ReviewReport[] | null>(null)
-  const [error, setError] = useState('')
-  const [reason, setReason] = useState<ReviewReasonCode | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const { data: reports, error, refetch } = useLive(['review'], () => fetchReviewQueue(token), onSignOut)
+  const reason = useUrlParam('neden')
+  const selectedId = useUrlParam('ihbar')
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [version, setVersion] = useState(0)
-
-  useEffect(() => {
-    let active = true
-    fetchReviewQueue(token)
-      .then((list) => {
-        if (!active) return
-        setReports(list)
-        setError('')
-      })
-      .catch((err) => {
-        if (!active) return
-        if (err instanceof ApiError && err.status === 401) onSignOut?.()
-        setError(decisionError(err))
-      })
-    return () => {
-      active = false
-    }
-  }, [token, onSignOut, version])
 
   const codes = (Object.keys(REASON_LABEL) as ReviewReasonCode[]).filter((code) => reports?.some((r) => has(r, code)))
   // Süzülen nedenin son ihbarı da sonuçlandıysa liste boş kalmaz, tümü gösterilir
-  const filter = reason && codes.includes(reason) ? reason : null
+  const filter = codes.find((code) => code === reason) ?? null
   const shown = (reports ?? []).filter((r) => !filter || has(r, filter))
   const selected = reports?.find((r) => r.id === selectedId) ?? null
 
   // Her işlem inceleme nedenini değiştirebilir: kuyruk sunucudan tazelenir, nedeni kalmayan ihbar listeden düşer
   function reviewed(next: Notice) {
     setNotice(next)
-    setVersion((v) => v + 1)
+    void refetch()
   }
 
   async function undoMerge(id: string) {
     try {
       await unlinkReport(token, id)
-      setSelectedId(id)
+      setUrlParam('ihbar', id)
       reviewed({ message: 'Birleştirme geri alındı; ihbar yeniden yönlendirildi.' })
     } catch (err) {
       setNotice({ message: decisionError(err) })
@@ -75,15 +57,15 @@ export default function ReviewPage({ token, onSignOut }: { token: string; onSign
     <>
       <section className="org-card" aria-labelledby="review-title">
         <h2 id="review-title">İnceleme bekleyen ihbarlar</h2>
-        {error && <p className="org-form-error" role="alert">{error}</p>}
+        {error && <LoadError message={decisionError(error)} onRetry={refetch} />}
         {!reports && !error && <p className="org-note">Yükleniyor…</p>}
         {reports?.length === 0 && <p className="org-note">İnceleme bekleyen ihbar yok.</p>}
 
         {reports && codes.length > 0 && (
           <div className="review-filters" role="group" aria-label="İnceleme nedeni">
-            <button type="button" aria-pressed={!filter} onClick={() => setReason(null)}>Tümü ({reports.length})</button>
+            <button type="button" aria-pressed={!filter} onClick={() => setUrlParam('neden', '')}>Tümü ({reports.length})</button>
             {codes.map((code) => (
-              <button key={code} type="button" aria-pressed={filter === code} onClick={() => setReason(code)}>
+              <button key={code} type="button" aria-pressed={filter === code} onClick={() => setUrlParam('neden', code)}>
                 {REASON_LABEL[code]} ({reports.filter((r) => has(r, code)).length})
               </button>
             ))}
@@ -97,7 +79,7 @@ export default function ReviewPage({ token, onSignOut }: { token: string; onSign
                 type="button"
                 className="pool-item"
                 aria-current={r.id === selectedId ? 'true' : undefined}
-                onClick={() => setSelectedId(r.id)}
+                onClick={() => setUrlParam('ihbar', r.id)}
               >
                 <span className="pool-item-head">
                   <PriorityBadge report={r} />
@@ -120,14 +102,14 @@ export default function ReviewPage({ token, onSignOut }: { token: string; onSign
           token={token}
           onChange={() => reviewed({ message: 'Kararınız kaydedildi.' })}
           onReviewed={(message) => reviewed({ message })}
-          onClose={() => setSelectedId(null)}
+          onClose={() => setUrlParam('ihbar', '')}
         >
           <ReviewSummary
             report={selected}
             token={token}
             onRerouted={(message) => reviewed({ message })}
             onMerged={(rootId, count) => {
-              setSelectedId(rootId)
+              setUrlParam('ihbar', rootId)
               reviewed({ message: `İhbarlar birleştirildi; bu sorunu artık ${count} ihbar bildiriyor.`, undo: () => undoMerge(selected.id) })
             }}
           />

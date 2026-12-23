@@ -36,7 +36,7 @@ export default function LoginPage({ kind, onLoggedIn }: { kind: LoginKind; onLog
 
     setBusy(true)
     try {
-      const res = await request<{ accessToken: string; role: string }>(`${IDENTITY_API}/Auth/login`, {
+      const res = await request<{ accessToken: string; role: string; refreshToken: string }>(`${IDENTITY_API}/Auth/login`, {
         method: 'POST',
         body: JSON.stringify({ email: email.trim(), password }),
       })
@@ -44,7 +44,7 @@ export default function LoginPage({ kind, onLoggedIn }: { kind: LoginKind; onLog
         setFormError(copy.denied)
         return
       }
-      onLoggedIn({ token: res.accessToken, role: res.role })
+      onLoggedIn({ token: res.accessToken, role: res.role, refreshToken: res.refreshToken })
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Giriş yapılamadı.')
     } finally {
