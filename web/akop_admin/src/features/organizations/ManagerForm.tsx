@@ -62,7 +62,7 @@ export default function ManagerForm({ token, organization, toMessage, onDone, on
       <form className="org-form" onSubmit={submit} noValidate>
         <div className="org-field">
           <label htmlFor="mgr-first">Ad</label>
-          <input id="mgr-first" value={firstName} onChange={(e) => setFirstName(e.target.value)} aria-invalid={!!errors.firstName} />
+          <input id="mgr-first" autoFocus value={firstName} onChange={(e) => setFirstName(e.target.value)} aria-invalid={!!errors.firstName} />
           {errors.firstName && <span className="org-error">{errors.firstName}</span>}
         </div>
 
