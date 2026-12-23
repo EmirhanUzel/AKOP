@@ -25,7 +25,7 @@ export function setUrlParam(name: string, value: string) {
   go('replaceState', params)
 }
 
-/** Sekmeye geçer; önceki sekmenin süzgeçleri silinir, tarayıcının Geri düğmesi önceki sekmeyi açar. */
-export const openTab = (tab: string) => go('pushState', new URLSearchParams({ sekme: tab }))
+/** Sekmeye verilen süzgeçlerle geçer; önceki sekmeninkiler silinir, tarayıcının Geri düğmesi önceki sekmeyi açar. */
+export const openTab = (tab: string, filters?: Record<string, string>) => go('pushState', new URLSearchParams({ sekme: tab, ...filters }))
 
 export const clearUrlParams = () => go('replaceState', new URLSearchParams())

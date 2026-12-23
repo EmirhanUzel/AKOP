@@ -14,4 +14,83 @@
   --color-warning: #F59E0B;
   --color-success: #16A34A;
   --color-error: #DC2626;
+
+  /* Beyaz yazının zemini: düğmeler, seçili süzgeç, bildirim */
+  --color-button: #162F49;
+  --color-nav: #162F49;
+  --color-nav-active: #27455F;
+  --color-selected: #EAF1F7;
+  --color-border-strong: #C5D2DB;
+
+  /* Kutu zeminleri ve çizgileri */
+  --color-error-soft: #FEF2F2;
+  --color-error-line: #FECACA;
+  --color-success-soft: #F0FDF4;
+  --color-success-line: #BBF7D0;
+  --color-alert-soft: #EAF1F7;
+  --color-alert-line: #C9D9E6;
+
+  /* Rozetler: soluk zemin ve üstündeki yazı */
+  --color-red-soft: #FEE2E2;
+  --color-red-text: #991B1B;
+  --color-orange-soft: #FFE1D2;
+  --color-orange-text: #A13200;
+  --color-yellow-soft: #FFE75E;
+  --color-yellow-text: #3B3200;
+  --color-green-soft: #DCFCE7;
+  --color-green-text: #166534;
+  --color-blue-soft: #DBEAFE;
+  --color-blue-text: #1E40AF;
+  --color-gray-soft: #F1F5F9;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-primary: #D6E4F0;
+  --color-background: #111B25;
+  --color-card: #1A2733;
+  --color-text: #E3EAF0;
+  --color-secondary: #9FB0C0;
+  --color-border: #2C3D4D;
+  --color-success: #4ADE80;
+  --color-error: #F87171;
+
+  --color-button: #2F6DA3;
+  --color-nav: #0C141C;
+  --color-nav-active: #22384D;
+  --color-selected: #22384D;
+  --color-border-strong: #3D5163;
+
+  --color-error-soft: #3A1B1E;
+  --color-error-line: #6B2A2E;
+  --color-success-soft: #14301F;
+  --color-success-line: #255C3B;
+  --color-alert-soft: #1C2F41;
+  --color-alert-line: #34506A;
+
+  --color-red-soft: #4A1D1F;
+  --color-red-text: #FCA5A5;
+  --color-orange-soft: #43270F;
+  --color-orange-text: #FDBA74;
+  --color-yellow-soft: #3B380F;
+  --color-yellow-text: #FFE94A;
+  --color-green-soft: #16382A;
+  --color-green-text: #86EFAC;
+  --color-blue-soft: #1C3557;
+  --color-blue-text: #93C5FD;
+  --color-gray-soft: #243341;
+}
+
+/* Açık/karanlık geçişinde sayfa birden değişmez, yavaşça karışır */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.5s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
 }

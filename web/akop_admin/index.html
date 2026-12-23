@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/akop-mark.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Sayfa çizilmeden seçilir ki açılışta beyaz parlamasın
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('akop_theme') ?? 'light'
+      } catch {}
+    </script>
     <title>AKOP Yönetim Paneli</title>
   </head>
   <body>
