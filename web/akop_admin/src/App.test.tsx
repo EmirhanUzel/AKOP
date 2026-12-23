@@ -151,13 +151,13 @@ describe('iki ayrı giriş', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Giriş yap' }))
 
     expect(await screen.findByRole('heading', { name: 'İhbar havuzu' })).toBeTruthy()
-    await waitFor(() => expect(heading().textContent).toBe('ASKİ'))
+    expect(await screen.findByText('ASKİ')).toBeTruthy()
     // Kurum yalnızca kendi sekmelerini görür, sistem yöneticisi bölümlerini görmez
     const nav = screen.getByRole('navigation', { name: 'Yönetim bölümleri' })
     expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['İhbar havuzu', 'İnceleme', 'Kurumum'])
 
     fireEvent.click(within(nav).getByRole('button', { name: 'Kurumum' }))
-    expect(screen.getByText('Su İdaresi')).toBeTruthy()
+    expect(screen.getByText(/Su İdaresi/)).toBeTruthy()
     expect(heading().textContent).toBe('Kurumum')
   })
 

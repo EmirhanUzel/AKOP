@@ -26,6 +26,8 @@ const TABS: { id: KurumTab; label: string }[] = [
   { id: 'org', label: 'Kurumum' },
 ]
 
+const initials = (name: string) => name.split(' ').slice(0, 2).map((w) => w[0]).join('')
+
 /** Kurum paneli: ihbar havuzu, manuel inceleme ve kurum bilgileri (GET /api/Organizations/me). */
 export default function KurumPage({ token, onSignOut }: { token: string; onSignOut: () => void }) {
   const param = useUrlParam('sekme')
@@ -42,39 +44,31 @@ export default function KurumPage({ token, onSignOut }: { token: string; onSignO
       page={tab}
       onNavigate={openTab}
       onSignOut={onSignOut}
-      title={tab === 'org' ? 'Kurumum' : org?.name ?? (tab === 'pool' ? 'İhbar havuzu' : 'İnceleme')}
+      wide={tab !== 'org'}
+      title={tab === 'review' ? 'İnceleme bekleyen ihbarlar' : TABS.find((t) => t.id === tab)!.label}
+      org={org?.name}
     >
       {tab === 'pool' && <PoolPage token={token} onSignOut={onSignOut} />}
       {tab === 'review' && <ReviewPage token={token} onSignOut={onSignOut} />}
-      {tab === 'org' && <section className="org-card" aria-labelledby="kurum-title">
-        <h2 id="kurum-title">Kurum bilgileri</h2>
-        {error && <LoadError message={error.message} onRetry={refetch} />}
-        {!org && !error && <p className="org-note">Yükleniyor…</p>}
-        {org && (
-          <dl className="kurum-info">
-            <dt>Kurum adı</dt>
-            <dd>{org.name}</dd>
-            <dt>Tür</dt>
-            <dd>{org.organizationTypeName}</dd>
-            <dt>Şehir</dt>
-            <dd>{org.city}</dd>
-            {org.district && (
-              <>
-                <dt>İlçe</dt>
-                <dd>{org.district}</dd>
-              </>
+      {tab === 'org' && (
+        <section className="org-card kurum-head" aria-labelledby="kurum-title">
+          <span className="kurum-initials" aria-hidden="true">{org ? initials(org.name) : ''}</span>
+          <div>
+            <h2 id="kurum-title">{org?.name ?? 'Kurum bilgileri'}</h2>
+            {error && <LoadError message={error.message} onRetry={refetch} />}
+            {!org && !error && <p className="org-note">Yükleniyor…</p>}
+            {org && (
+              <p className="org-note">
+                {org.organizationTypeName} · {org.district ? `${org.district}, ` : ''}{org.city}
+              </p>
             )}
-            {org.profileInfo && (
-              <>
-                <dt>Profil bilgisi</dt>
-                <dd>{org.profileInfo}</dd>
-              </>
-            )}
-            <dt>Eklenme tarihi</dt>
-            <dd>{new Date(org.createdAt).toLocaleDateString('tr-TR')}</dd>
-          </dl>
-        )}
-      </section>}
+            {org?.profileInfo && <p>{org.profileInfo}</p>}
+          </div>
+          {org && (
+            <p className="org-note kurum-date">Eklenme tarihi: {new Date(org.createdAt).toLocaleDateString('tr-TR')}</p>
+          )}
+        </section>
+      )}
       {tab === 'org' && <DepartmentsSection token={token} onSignOut={onSignOut} />}
     </AdminLayout>
   )

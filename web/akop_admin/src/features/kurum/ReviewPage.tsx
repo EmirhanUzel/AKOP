@@ -3,7 +3,8 @@ import { useLive } from '../../core/api/useLive'
 import { setUrlParam, useUrlParam } from '../../core/urlParams'
 import LoadError from '../../shared/components/LoadError'
 import { decisionError, relativeTime } from './pool'
-import ReportDetail, { PriorityBadge } from './ReportDetail'
+import ReportDetail from './ReportDetail'
+import ReportItem from './ReportItem'
 import {
   CANDIDATE_LABEL,
   fetchReviewQueue,
@@ -55,8 +56,7 @@ export default function ReviewPage({ token, onSignOut }: { token: string; onSign
 
   return (
     <>
-      <section className="org-card" aria-labelledby="review-title">
-        <h2 id="review-title">İnceleme bekleyen ihbarlar</h2>
+      <section className="org-card pool-bar" aria-label="Filtreler">
         {error && <LoadError message={decisionError(error)} onRetry={refetch} />}
         {!reports && !error && <p className="org-note">Yükleniyor…</p>}
         {reports?.length === 0 && <p className="org-note">İnceleme bekleyen ihbar yok.</p>}
@@ -71,49 +71,40 @@ export default function ReviewPage({ token, onSignOut }: { token: string; onSign
             ))}
           </div>
         )}
-
-        <ul className="pool-list">
-          {shown.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                className="pool-item"
-                aria-current={r.id === selectedId ? 'true' : undefined}
-                onClick={() => setUrlParam('ihbar', r.id)}
-              >
-                <span className="pool-item-head">
-                  <PriorityBadge report={r} />
-                  <span className="pool-item-title">{r.title}</span>
-                </span>
-                <span className="pool-item-meta">
-                  {r.categoryName} · {r.district ? `${r.district}, ` : ''}{r.city} · {relativeTime(r.createdAt)}
-                </span>
-                <Reasons report={r} />
-              </button>
-            </li>
-          ))}
-        </ul>
       </section>
 
-      {selected && (
-        <ReportDetail
-          key={selected.id}
-          report={selected}
-          token={token}
-          onChange={() => reviewed({ message: 'Kararınız kaydedildi.' })}
-          onReviewed={(message) => reviewed({ message })}
-          onClose={() => setUrlParam('ihbar', '')}
-        >
-          <ReviewSummary
-            report={selected}
-            token={token}
-            onRerouted={(message) => reviewed({ message })}
-            onMerged={(rootId, count) => {
-              setUrlParam('ihbar', rootId)
-              reviewed({ message: `İhbarlar birleştirildi; bu sorunu artık ${count} ihbar bildiriyor.`, undo: () => undoMerge(selected.id) })
-            }}
-          />
-        </ReportDetail>
+      {reports && reports.length > 0 && (
+        <div className={selected ? 'pool-split pool-split-open' : 'pool-split'}>
+          <ul className="pool-list">
+            {shown.map((r) => (
+              <ReportItem key={r.id} report={r} token={token} selected={r.id === selectedId} onOpen={() => setUrlParam('ihbar', r.id)}>
+                <Reasons report={r} />
+              </ReportItem>
+            ))}
+          </ul>
+          {selected ? (
+            <ReportDetail
+              key={selected.id}
+              report={selected}
+              token={token}
+              onChange={() => reviewed({ message: 'Kararınız kaydedildi.' })}
+              onReviewed={(message) => reviewed({ message })}
+              onClose={() => setUrlParam('ihbar', '')}
+            >
+              <ReviewSummary
+                report={selected}
+                token={token}
+                onRerouted={(message) => reviewed({ message })}
+                onMerged={(rootId, count) => {
+                  setUrlParam('ihbar', rootId)
+                  reviewed({ message: `İhbarlar birleştirildi; bu sorunu artık ${count} ihbar bildiriyor.`, undo: () => undoMerge(selected.id) })
+                }}
+              />
+            </ReportDetail>
+          ) : (
+            <p className="pool-none">Ayrıntısını görmek için listeden bir ihbar seçin.</p>
+          )}
+        </div>
       )}
 
       {notice && <ReviewToast message={notice.message} onUndo={notice.undo} onClose={() => setNotice(null)} />}

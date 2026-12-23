@@ -50,9 +50,10 @@ export default function DepartmentsSection({ token, onSignOut }: { token: string
   }
 
   return (
-    <>
+    <div className="dept-grid">
       <section className="org-card" aria-labelledby="dept-list-title">
         <h2 id="dept-list-title">Birimler</h2>
+        <p className="org-note dept-hint">İhbarlar, birimlerin sorumlu olduğu kategorilere göre size yönlendirilir.</p>
         {error && <LoadError message={error.message} onRetry={refetch} />}
         {!departments && !error && <p className="org-note">Yükleniyor…</p>}
         {departments?.length === 0 && (
@@ -63,7 +64,9 @@ export default function DepartmentsSection({ token, onSignOut }: { token: string
             {departments.map((d) => (
               <li key={d.id}>
                 <strong>{d.name}</strong>
-                <span>{d.categoryCodes.map(categoryName).join(', ')}</span>
+                <span className="dept-chips">
+                  {d.categoryCodes.map((code) => <span key={code}>{categoryName(code)}</span>)}
+                </span>
               </li>
             ))}
           </ul>
@@ -102,6 +105,6 @@ export default function DepartmentsSection({ token, onSignOut }: { token: string
           </button>
         </form>
       </section>
-    </>
+    </div>
   )
 }

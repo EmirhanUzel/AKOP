@@ -8,7 +8,7 @@ const REFRESH = 'POST /identity/api/Auth/refresh'
 const LOGOUT = 'POST /identity/api/Auth/logout'
 
 const report = (id: string, title: string) => ({
-  id, title, description: '', categoryCode: 'ROAD_DAMAGE', subcategoryCode: null, city: 'Ankara', district: null, locationDescription: null,
+  id, title, description: '', categoryCode: 'ROAD_DAMAGE', subcategoryCode: null, city: 'Ankara', district: null, locationDescription: null, latitude: 39.92, longitude: 32.85, answers: {},
   status: 'Pending', createdAt: '2026-12-15T10:00:00Z', imageUrls: [], duplicateCount: 0, similarReports: [],
   priority: { score: 10, level: 'Low', label: 'Düşük', reasons: [] },
 })

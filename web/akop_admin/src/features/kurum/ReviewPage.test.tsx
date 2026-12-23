@@ -16,7 +16,7 @@ const DEPARTMENTS = [
 
 const item = (id: string, title: string, score: number, reasons: ReviewReasonCode[], extra: Partial<ReviewItem> = {}): ReviewItem => ({
   id, title, description: '', categoryCode: 'ROAD_DAMAGE', subcategoryCode: 'POTHOLE', city: 'Ankara', district: 'Çankaya',
-  locationDescription: null, status: 'Pending', createdAt: '2026-12-15T10:00:00Z', imageUrls: [], duplicateCount: 0, similarReports: [],
+  locationDescription: null, latitude: 39.92, longitude: 32.85, answers: {}, status: 'Pending', createdAt: '2026-12-15T10:00:00Z', imageUrls: [], duplicateCount: 0, similarReports: [],
   priority: { score, level: 'Medium', label: 'Orta', reasons: [] },
   reasons: reasons.map((code) => ({ code, label: code })), routing: null, possibleDuplicates: [],
   ...extra,

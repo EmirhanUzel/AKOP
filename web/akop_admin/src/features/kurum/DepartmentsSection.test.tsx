@@ -29,7 +29,7 @@ describe('birimler', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Birim ekle' }))
 
     const list = await screen.findByRole('list')
-    expect(within(list).getByRole('listitem').textContent).toBe('Fen İşleri MüdürlüğüYol hasarı, Kaldırım')
+    expect(within(list).getByRole('listitem').textContent).toBe('Fen İşleri MüdürlüğüYol hasarıKaldırım')
     expect(screen.queryByRole('status')).toBeNull()
     expect((screen.getByLabelText('Birim adı') as HTMLInputElement).value).toBe('')
     expect((screen.getByLabelText('Yol hasarı') as HTMLInputElement).checked).toBe(false)

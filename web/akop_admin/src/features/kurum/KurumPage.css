@@ -1,3 +1,58 @@
+.kurum-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.kurum-head > div {
+  flex: 1;
+  min-width: 200px;
+}
+
+.kurum-head h2 {
+  margin: 0 0 2px;
+  font-size: 20px;
+}
+
+.kurum-head div > p:not(.org-note) {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
+.kurum-initials {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  font-size: 20px;
+  font-weight: 600;
+  color: #fff;
+  background-color: var(--color-primary);
+  border-radius: 12px;
+}
+
+.kurum-date {
+  font-size: 13px;
+}
+
+.dept-grid {
+  display: grid;
+  align-items: start;
+  gap: 20px;
+}
+
+.dept-hint {
+  margin: -8px 0 16px;
+}
+
+@media (min-width: 1000px) {
+  .dept-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .kurum-info {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -43,43 +98,72 @@
 }
 
 .dept-list li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  font-size: 14px;
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  font-size: 15px;
+  background-color: var(--color-background);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
-.dept-list span {
+.dept-list strong {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.dept-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dept-chips span {
+  padding: 3px 10px;
   font-size: 13px;
-  color: var(--color-secondary);
+  color: #1E40AF;
+  background-color: #DBEAFE;
+  border-radius: 6px;
 }
 
 .dept-categories {
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
   margin: 0;
-  padding: 12px;
+  padding: 0;
   font-size: 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border: 0;
 }
 
 .dept-categories legend {
-  padding: 0 4px;
-  font-weight: 600;
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 500;
 }
 
 .dept-categories label {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.dept-categories label:has(:checked) {
+  background-color: #EAF1F7;
+  border-color: var(--color-primary);
+}
+
+.dept-categories input {
+  margin: 0;
+  accent-color: var(--color-primary);
 }
 
 .dept-categories .org-error {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
