@@ -20,6 +20,10 @@ Future<MultipartFile> jpegPart(String path) async {
   return MultipartFile.fromBytes(bytes, filename: 'photo.jpg', contentType: DioMediaType('image', 'jpeg'));
 }
 
+/// Sunucu fotoğrafları kaydedip ihbarı işlerken genel 10 saniyelik cevap süresi yetmeyebilir.
+/// Erken vazgeçilirse kaydedilmiş ihbar "gönderilemedi" görünür ve ikinci kez gönderilir.
+final _uploadOptions = Options(receiveTimeout: const Duration(seconds: 60));
+
 /// ReportService ile konuşur: GET /api/Reports/mine, GET /api/Reports/{id}, GET /api/Reports/categories,
 /// POST /api/Reports/{id}/info-requests/{requestId}/answer, POST /api/Reports/category-suggestions ve POST /api/Reports
 /// (multipart/form-data: metin alanları + `files` alanında 1-5 fotoğraf, tek istekte).
@@ -62,7 +66,7 @@ class ApiReportRepository implements ReportRepository {
       if (r.answers.isNotEmpty) 'answers': jsonEncode(r.answers), // {"SIZE":"LARGE"}
       'files': [for (final p in r.photos) await _encode(p)],
     });
-    final res = await _call(() => _dio.post<dynamic>('$_baseUrl/api/Reports', data: form));
+    final res = await _call(() => _dio.post<dynamic>('$_baseUrl/api/Reports', data: form, options: _uploadOptions));
     if (res.statusCode == 400) throw ReportRejected(_message(res.data));
     final data = _ok(res);
     final dup = data is Map<String, dynamic> ? data['duplicateOf'] : null;
@@ -75,7 +79,7 @@ class ApiReportRepository implements ReportRepository {
       'Answer': answer,
       'Files': [for (final p in photos) await _encode(p)],
     });
-    final res = await _call(() => _dio.post<dynamic>('$_baseUrl/api/Reports/$reportId/info-requests/$requestId/answer', data: form));
+    final res = await _call(() => _dio.post<dynamic>('$_baseUrl/api/Reports/$reportId/info-requests/$requestId/answer', data: form, options: _uploadOptions));
     // 404: talep kalktı, 409: zaten yanıtlandı; nedeni sunucu yazar
     if (const [400, 404, 409].contains(res.statusCode)) throw ReportRejected(_message(res.data));
     _ok(res);

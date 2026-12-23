@@ -147,6 +147,7 @@ void main() {
     final form = adapter.calls.last.data as FormData;
     expect(Map.fromEntries(form.fields), {'Answer': '20 cm'});
     expect(form.files.map((f) => f.key), ['Files']);
+    expect(adapter.calls.last.receiveTimeout, const Duration(seconds: 60));
 
     final (late, _) = _repo({answerUrl: (409, 'Bu talep zaten yanıtlandı.')});
     await expectLater(
@@ -167,6 +168,7 @@ void main() {
     final form = adapter.calls.single.data as FormData;
     expect(Map.fromEntries(form.fields), {'description': 'd', 'categoryCode': 'PARK', 'latitude': '39.92', 'longitude': '32.85'});
     expect(form.files.map((f) => f.key), ['files', 'files']);
+    expect(adapter.calls.single.receiveTimeout, const Duration(seconds: 60));
   });
 
   test('oluşturma: yanıtta duplicateOf varsa mevcut ihbar döner, yoksa null', () async {
