@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch } from '../../test/mockFetch'
 import OrganizationsPage from './OrganizationsPage'
 
@@ -21,6 +21,12 @@ async function renderPage(extra: Parameters<typeof mockFetch>[0] = {}) {
   await screen.findByText('Çankaya Belediyesi')
   return { fetchMock, onSignOut }
 }
+
+// Süzgeçler adreste durur; önceki testinki kalmasın
+beforeEach(() => window.history.replaceState(null, '', '/admin'))
+
+const openAddForm = () => fireEvent.click(screen.getByRole('button', { name: 'Kurum ekle' }))
+const rowNames = () => screen.getAllByRole('row').slice(1).map((r) => r.querySelector('td')!.firstChild!.textContent)
 
 function openManagerForm(orgName: string) {
   const row = screen.getByText(orgName).closest('tr')!
@@ -118,7 +124,10 @@ describe('kurum ekleme', () => {
         json: { id: 'org-3', name: 'İzmir Belediyesi', organizationTypeName: 'Belediye', city: 'İzmir', district: 'Konak', profileInfo: null, createdAt: '2026-11-01T10:00:00Z' },
       },
     })
-    const submit = screen.getAllByRole('button', { name: 'Kurum ekle' }).find((b) => (b as HTMLButtonElement).type === 'submit')!
+    expect(screen.queryByLabelText('Kurum adı')).toBeNull() // form istenince açılır
+    fireEvent.change(screen.getByLabelText('Şehre göre süz'), { target: { value: 'Ankara' } })
+    openAddForm()
+    const submit = screen.getByRole('button', { name: 'Kurum ekle' })
     fireEvent.click(submit)
     expect(screen.getByText('Kurum adı zorunludur.')).toBeTruthy()
     expect(screen.getByText('Kurum türü seçin.')).toBeTruthy()
@@ -135,7 +144,9 @@ describe('kurum ekleme', () => {
       expect(r[1].textContent).toContain('İzmir Belediyesi')
       return r
     })
-    expect(rows).toHaveLength(4)
+    expect(rows).toHaveLength(4) // Ankara süzgeci kalktı
+    expect(screen.queryByLabelText('Kurum adı')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('İzmir Belediyesi eklendi.')
     expect(rows[1].textContent).toContain('İzmir / Konak')
     const post = fetchMock.mock.calls.find(([url, init]) => url === '/institution/api/Organizations' && init?.method === 'POST')!
     expect(JSON.parse(post[1]!.body as string)).toMatchObject({ name: 'İzmir Belediyesi', organizationTypeId: 1, city: 'izmir', district: 'Konak' })
@@ -145,6 +156,7 @@ describe('kurum ekleme', () => {
 describe('kurum türü seçimi', () => {
   it('yeni tür alanı yalnızca listedeki "Yeni tür ekle" seçilince açılır, eklenen tür seçili gelir', async () => {
     const { fetchMock } = await renderPage({ 'POST /institution/api/OrganizationTypes': { status: 201, json: { id: 3, name: 'Elektrik' } } })
+    openAddForm()
     expect(screen.queryByLabelText('Yeni kurum türü adı')).toBeNull()
 
     fireEvent.change(screen.getByLabelText('Kurum türü'), { target: { value: '__new__' } })
@@ -159,9 +171,36 @@ describe('kurum türü seçimi', () => {
 
   it('Vazgeç yeni tür alanını kapatır', async () => {
     await renderPage()
+    openAddForm()
     fireEvent.change(screen.getByLabelText('Kurum türü'), { target: { value: '__new__' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Vazgeç' })[0]) // ikincisi formu kapatır
     expect(screen.queryByLabelText('Yeni kurum türü adı')).toBeNull()
     expect((screen.getByLabelText('Kurum türü') as HTMLSelectElement).value).toBe('')
+  })
+})
+
+describe('arama ve süzgeçler', () => {
+  it('ada, şehre ve türe göre süzer; sayı buna uyar', async () => {
+    const izmir = { ...orgs[0], id: 'org-3', name: 'Konak Belediyesi', city: 'İzmir', district: 'Konak' }
+    await renderPage({ [ORGS]: { json: [...orgs, izmir] } })
+    expect(screen.getByText('3 kurum')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Kurumlarda ara'), { target: { value: 'aski' } })
+    expect(rowNames()).toEqual(['ASKİ'])
+    expect(screen.getByText('1 / 3 kurum')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Kurumlarda ara'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Türe göre süz'), { target: { value: 'Belediye' } })
+    expect(rowNames()).toEqual(['Çankaya Belediyesi', 'Konak Belediyesi'])
+    fireEvent.change(screen.getByLabelText('Şehre göre süz'), { target: { value: 'İzmir' } })
+    expect(rowNames()).toEqual(['Konak Belediyesi'])
+  })
+
+  it('sonuç yoksa süzgeçler tek düğmeyle temizlenir', async () => {
+    await renderPage()
+    fireEvent.change(screen.getByLabelText('Kurumlarda ara'), { target: { value: 'yok böyle' } })
+    expect(screen.queryByRole('table')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(rowNames()).toEqual(['Çankaya Belediyesi', 'ASKİ'])
   })
 })

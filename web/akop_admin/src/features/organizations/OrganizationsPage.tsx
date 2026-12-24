@@ -1,24 +1,11 @@
-import { useCallback, useState, type SubmitEvent } from 'react'
+import { useCallback, useState } from 'react'
 import { ApiError, INSTITUTION_API, request } from '../../core/api/http'
 import { useLive } from '../../core/api/useLive'
+import { setUrlParam, useUrlParam } from '../../core/urlParams'
 import LoadError from '../../shared/components/LoadError'
 import ManagerForm from './ManagerForm'
+import OrganizationForm, { type Organization, type OrganizationType } from './OrganizationForm'
 import './OrganizationsPage.css'
-
-type Organization = {
-  id: string
-  name: string
-  organizationTypeName: string
-  city: string
-  district: string | null
-  profileInfo: string | null
-  createdAt: string
-}
-type OrganizationType = { id: number; name: string }
-type Errors = { name?: string; type?: string; city?: string }
-
-/** Kurum türü listesindeki "yeni tür ekle" seçeneğinin değeri. */
-const NEW_TYPE = '__new__'
 
 export default function OrganizationsPage({ token, onSignOut }: { token: string; onSignOut: () => void }) {
   const { data, error, refetch, setData } = useLive(
@@ -35,19 +22,10 @@ export default function OrganizationsPage({ token, onSignOut }: { token: string;
   const organizations = data?.organizations ?? []
   const types = data?.types ?? []
 
-  const [name, setName] = useState('')
-  const [typeId, setTypeId] = useState('')
-  const [city, setCity] = useState('')
-  const [district, setDistrict] = useState('')
-  const [profileInfo, setProfileInfo] = useState('')
-  const [errors, setErrors] = useState<Errors>({})
-  const [formError, setFormError] = useState('')
-  const [saving, setSaving] = useState(false)
-
-  const [newType, setNewType] = useState('')
-  const [addingType, setAddingType] = useState(false)
-  const [typeError, setTypeError] = useState('')
-
+  const cityParam = useUrlParam('sehir')
+  const typeParam = useUrlParam('tur')
+  const [query, setQuery] = useState('')
+  const [adding, setAdding] = useState(false)
   const [managerFor, setManagerFor] = useState<Organization | null>(null)
   const [notice, setNotice] = useState('')
 
@@ -60,132 +38,41 @@ export default function OrganizationsPage({ token, onSignOut }: { token: string;
     [onSignOut],
   )
 
-  async function addOrganization(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const next: Errors = {}
-    if (!name.trim()) next.name = 'Kurum adı zorunludur.'
-    if (!typeId) next.type = 'Kurum türü seçin.'
-    if (!city.trim()) next.city = 'Şehir zorunludur.'
-    setErrors(next)
-    setFormError('')
-    if (next.name || next.type || next.city) return
+  const cities = [...new Set(organizations.map((o) => o.city))].sort((a, b) => a.localeCompare(b, 'tr'))
+  // Adresten gelen değer listede yoksa süzgeç boş sayılır
+  const city = cities.includes(cityParam) ? cityParam : ''
+  const type = types.some((t) => t.name === typeParam) ? typeParam : ''
+  const q = query.trim().toLocaleLowerCase('tr')
+  const shown = organizations
+    .filter((o) => !city || o.city === city)
+    .filter((o) => !type || o.organizationTypeName === type)
+    .filter((o) => !q || `${o.name} ${o.city} ${o.district ?? ''} ${o.profileInfo ?? ''}`.toLocaleLowerCase('tr').includes(q))
 
-    setSaving(true)
-    try {
-      const created = await request<Organization>(
-        `${INSTITUTION_API}/Organizations`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            name,
-            organizationTypeId: Number(typeId),
-            city,
-            district: district.trim() || null,
-            profileInfo: profileInfo || null,
-          }),
-        },
-        token,
-      )
-      await setData((d) => ({ ...d, organizations: [created, ...d.organizations] }))
-      setName('')
-      setCity('')
-      setDistrict('')
-      setProfileInfo('')
-    } catch (err) {
-      setFormError(messageOf(err))
-    } finally {
-      setSaving(false)
-    }
+  function clearFilters() {
+    setQuery('')
+    setUrlParam('sehir', '')
+    setUrlParam('tur', '')
   }
 
-  async function addType() {
-    if (!newType.trim()) return
-    setTypeError('')
-    try {
-      const created = await request<OrganizationType>(
-        `${INSTITUTION_API}/OrganizationTypes`,
-        { method: 'POST', body: JSON.stringify({ name: newType }) },
-        token,
-      )
-      await setData((d) => ({ ...d, types: [...d.types, created] }))
-      setTypeId(String(created.id))
-      setNewType('')
-      setAddingType(false)
-    } catch (err) {
-      setTypeError(messageOf(err))
-    }
+  function added(created: Organization) {
+    void setData((d) => ({ ...d, organizations: [created, ...d.organizations] }))
+    setAdding(false)
+    setNotice(`${created.name} eklendi.`)
+    clearFilters() // yeni kurum süzgece takılıp gizli kalmasın
   }
 
   return (
     <>
-      <section className="org-card" aria-labelledby="add-title">
-        <h2 id="add-title">Kurum ekle</h2>
-        <form className="org-form" onSubmit={addOrganization} noValidate>
-          <div className="org-field">
-            <label htmlFor="org-name">Kurum adı</label>
-            <input id="org-name" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!errors.name} />
-            {errors.name && <span className="org-error">{errors.name}</span>}
-          </div>
-
-          <div className="org-field">
-            <label htmlFor="org-city">Şehir</label>
-            <input id="org-city" value={city} onChange={(e) => setCity(e.target.value)} aria-invalid={!!errors.city} />
-            {errors.city && <span className="org-error">{errors.city}</span>}
-          </div>
-
-          <div className="org-field">
-            <label htmlFor="org-district">İlçe (isteğe bağlı)</label>
-            <input id="org-district" maxLength={100} value={district} onChange={(e) => setDistrict(e.target.value)} />
-          </div>
-
-          <div className="org-field">
-            <label htmlFor="org-type">Kurum türü</label>
-            <select
-              id="org-type"
-              value={addingType ? NEW_TYPE : typeId}
-              onChange={(e) => {
-                const adding = e.target.value === NEW_TYPE
-                setAddingType(adding)
-                if (!adding) setTypeId(e.target.value)
-              }}
-              aria-invalid={!!errors.type}
-            >
-              <option value="">Seçin</option>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-              <option value={NEW_TYPE}>+ Listede yok mu? Yeni tür ekle</option>
-            </select>
-            {errors.type && <span className="org-error">{errors.type}</span>}
-            {(addingType || types.length === 0) && (
-              <div className="org-inline">
-                <input
-                  aria-label="Yeni kurum türü adı"
-                  placeholder={types.length ? 'Yeni tür adı' : 'İlk kurum türünü ekleyin'}
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value)}
-                  autoFocus={addingType}
-                />
-                <button type="button" className="org-secondary" onClick={addType}>Tür ekle</button>
-                {addingType && (
-                  <button type="button" className="org-secondary" onClick={() => setAddingType(false)}>Vazgeç</button>
-                )}
-              </div>
-            )}
-            {typeError && <span className="org-error">{typeError}</span>}
-          </div>
-
-          <div className="org-field">
-            <label htmlFor="org-profile">Profil bilgisi (isteğe bağlı)</label>
-            <textarea id="org-profile" rows={3} maxLength={1000} value={profileInfo} onChange={(e) => setProfileInfo(e.target.value)} />
-          </div>
-
-          {formError && <p className="org-form-error" role="alert">{formError}</p>}
-          <button type="submit" className="org-primary" disabled={saving}>
-            {saving ? 'Ekleniyor…' : 'Kurum ekle'}
-          </button>
-        </form>
-      </section>
+      {adding && (
+        <OrganizationForm
+          token={token}
+          types={types}
+          toMessage={messageOf}
+          onAdded={added}
+          onTypeAdded={(created) => setData((d) => ({ ...d, types: [...d.types, created] }))}
+          onCancel={() => setAdding(false)}
+        />
+      )}
 
       {managerFor && (
         <ManagerForm
@@ -202,7 +89,26 @@ export default function OrganizationsPage({ token, onSignOut }: { token: string;
       )}
 
       <section className="org-card" aria-labelledby="list-title">
-        <h2 id="list-title">Kayıtlı kurumlar</h2>
+        <div className="org-list-head">
+          <h2 id="list-title">Kayıtlı kurumlar</h2>
+          {data && (
+            <span className="org-note">
+              {shown.length === organizations.length ? organizations.length : `${shown.length} / ${organizations.length}`} kurum
+            </span>
+          )}
+          {data && !adding && (
+            <button
+              type="button"
+              className="org-primary"
+              onClick={() => {
+                setNotice('')
+                setAdding(true)
+              }}
+            >
+              Kurum ekle
+            </button>
+          )}
+        </div>
         {notice && <p className="org-notice" role="status">{notice}</p>}
         {!data && !error && <p className="org-note">Yükleniyor…</p>}
         {error && <LoadError message={error.message} onRetry={refetch} />}
@@ -210,6 +116,35 @@ export default function OrganizationsPage({ token, onSignOut }: { token: string;
           <p className="org-note">Henüz kurum eklenmemiş.</p>
         )}
         {organizations.length > 0 && (
+          <div className="org-field org-filters">
+            <input
+              type="search"
+              aria-label="Kurumlarda ara"
+              placeholder="Kurum adı ya da konum ara"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select aria-label="Şehre göre süz" value={city} onChange={(e) => setUrlParam('sehir', e.target.value)}>
+              <option value="">Tüm şehirler</option>
+              {cities.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+            <select aria-label="Türe göre süz" value={type} onChange={(e) => setUrlParam('tur', e.target.value)}>
+              <option value="">Tüm türler</option>
+              {types.map((t) => (
+                <option key={t.id}>{t.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {organizations.length > 0 && shown.length === 0 && (
+          <p className="org-note">
+            Aramanıza uyan kurum yok.{' '}
+            <button type="button" className="org-secondary" onClick={clearFilters}>Filtreleri temizle</button>
+          </p>
+        )}
+        {shown.length > 0 && (
           <div className="org-table-wrap">
             <table className="org-table">
               <thead>
@@ -222,7 +157,7 @@ export default function OrganizationsPage({ token, onSignOut }: { token: string;
                 </tr>
               </thead>
               <tbody>
-                {organizations.map((o) => (
+                {shown.map((o) => (
                   <tr key={o.id}>
                     <td>
                       {o.name}
