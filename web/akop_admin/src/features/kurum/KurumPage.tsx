@@ -6,6 +6,7 @@ import LoadError from '../../shared/components/LoadError'
 import DepartmentsSection from './DepartmentsSection'
 import PoolPage from './PoolPage'
 import ReviewPage from './ReviewPage'
+import SummaryPage from './SummaryPage'
 import '../organizations/OrganizationsPage.css'
 import './KurumPage.css'
 
@@ -18,9 +19,10 @@ type Organization = {
   createdAt: string
 }
 
-type KurumTab = 'pool' | 'review' | 'org'
+type KurumTab = 'summary' | 'pool' | 'review' | 'org'
 
 const TABS: { id: KurumTab; label: string }[] = [
+  { id: 'summary', label: 'Özet' },
   { id: 'pool', label: 'İhbar havuzu' },
   { id: 'review', label: 'İnceleme' },
   { id: 'org', label: 'Kurumum' },
@@ -28,10 +30,10 @@ const TABS: { id: KurumTab; label: string }[] = [
 
 const initials = (name: string) => name.split(' ').slice(0, 2).map((w) => w[0]).join('')
 
-/** Kurum paneli: ihbar havuzu, manuel inceleme ve kurum bilgileri (GET /api/Organizations/me). */
+/** Kurum paneli: özet, ihbar havuzu, manuel inceleme ve kurum bilgileri (GET /api/Organizations/me). */
 export default function KurumPage({ token, onSignOut }: { token: string; onSignOut: () => void }) {
   const param = useUrlParam('sekme')
-  const tab = TABS.find((t) => t.id === param)?.id ?? 'pool'
+  const tab = TABS.find((t) => t.id === param)?.id ?? 'summary'
   const { data: org, error, refetch } = useLive(
     ['org'],
     () => request<Organization>(`${INSTITUTION_API}/Organizations/me`, {}, token),
@@ -42,12 +44,13 @@ export default function KurumPage({ token, onSignOut }: { token: string; onSignO
     <AdminLayout
       pages={TABS}
       page={tab}
-      onNavigate={openTab}
+      onNavigate={(t) => openTab(t)}
       onSignOut={onSignOut}
       wide={tab !== 'org'}
       title={tab === 'review' ? 'İnceleme bekleyen ihbarlar' : TABS.find((t) => t.id === tab)!.label}
       org={org?.name}
     >
+      {tab === 'summary' && <SummaryPage token={token} onSignOut={onSignOut} />}
       {tab === 'pool' && <PoolPage token={token} onSignOut={onSignOut} />}
       {tab === 'review' && <ReviewPage token={token} onSignOut={onSignOut} />}
       {tab === 'org' && (

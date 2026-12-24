@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import ThemeToggle from './ThemeToggle'
 import './AdminLayout.css'
 
 export type AdminPage = 'organizations' | 'types'
@@ -10,6 +11,7 @@ const ADMIN_PAGES: { id: AdminPage; label: string }[] = [
 
 /** Menü simgeleri (24×24 çizgi yolu), sayfa kimliğine göre. */
 const ICONS: Record<string, string> = {
+  summary: 'M3 20h18M6 16v-5M12 16V5M18 16v-8',
   pool: 'M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6Z',
   review: 'M9 6h11M9 12h11M9 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17',
   org: 'M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2',
@@ -50,7 +52,15 @@ export default function AdminLayout<P extends string = AdminPage>({ pages, page,
             ))}
           </nav>
         )}
-        <button type="button" className="admin-signout" onClick={onSignOut}>Çıkış yap</button>
+        <div className="admin-tools">
+          <ThemeToggle />
+          <button type="button" onClick={onSignOut}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />
+            </svg>
+            Çıkış yap
+          </button>
+        </div>
       </header>
 
       <main className={wide ? 'admin-main admin-main-wide' : 'admin-main'}>

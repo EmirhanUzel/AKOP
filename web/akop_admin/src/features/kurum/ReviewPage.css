@@ -20,8 +20,8 @@
 
 .review-filters button[aria-pressed='true'] {
   color: #fff;
-  background-color: var(--color-primary);
-  border-color: var(--color-primary);
+  background-color: var(--color-button);
+  border-color: var(--color-button);
 }
 
 .review-reasons {
@@ -34,25 +34,25 @@
   padding: 2px 8px;
   font-size: 12px;
   font-weight: 600;
-  color: #92400E;
-  background-color: #FEF3C7;
+  color: var(--color-yellow-text);
+  background-color: var(--color-yellow-soft);
   border-radius: 6px;
 }
 
 .review-reason-AllRejected,
 .review-reason-Unrouted {
-  color: #991B1B;
-  background-color: #FEE2E2;
+  color: var(--color-red-text);
+  background-color: var(--color-red-soft);
 }
 
 .review-reason-InfoAnswered {
-  color: #166534;
-  background-color: #DCFCE7;
+  color: var(--color-green-text);
+  background-color: var(--color-green-soft);
 }
 
 .review-reason-PossibleDuplicate {
-  color: #1E40AF;
-  background-color: #DBEAFE;
+  color: var(--color-blue-text);
+  background-color: var(--color-blue-soft);
 }
 
 .review-summary,
@@ -129,7 +129,7 @@
 }
 
 .review-info-open {
-  color: #92400E;
+  color: var(--color-yellow-text);
 }
 
 .review-merge {
@@ -186,7 +186,7 @@
   padding: 12px 16px;
   font-size: 14px;
   color: #fff;
-  background-color: var(--color-primary);
+  background-color: var(--color-button);
   border-radius: 10px;
   box-shadow: 0 8px 24px rgb(22 47 73 / 25%);
   transform: translateX(-50%);

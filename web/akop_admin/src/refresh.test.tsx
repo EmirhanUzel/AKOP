@@ -26,7 +26,10 @@ const calls = (mock: ReturnType<typeof mockFetch>, key: string) => mock.mock.cal
 const poolFor = (good: string) => (init: RequestInit) =>
   new Headers(init.headers).get('Authorization') === `Bearer ${good}` ? routes[POOL] : { status: 401 }
 
-beforeEach(() => sessionStorage.setItem('akop_session', JSON.stringify({ token: 'eski', role: 'OrgManager', refreshToken: 'r1' })))
+beforeEach(() => {
+  sessionStorage.setItem('akop_session', JSON.stringify({ token: 'eski', role: 'OrgManager', refreshToken: 'r1' }))
+  window.history.replaceState({}, '', '/?sekme=pool')
+})
 afterEach(() => vi.useRealTimers())
 
 describe('F5 gerekmeden güncel veri', () => {
@@ -86,7 +89,7 @@ describe('sayfa yenilenince yer korunur', () => {
   })
 
   it('adresteki geçersiz süzgeç listeyi boşaltmaz', async () => {
-    window.history.replaceState({}, '', '/?durum=yok&kategori=yok')
+    window.history.replaceState({}, '', '/?sekme=pool&durum=yok&kategori=yok')
     mockFetch(routes)
     render(<App />)
     expect(await screen.findByText('Çukur')).toBeTruthy()
@@ -123,7 +126,7 @@ describe('oturum yenileme', () => {
 
   it('çıkış refresh token\'ı iptal eder, önbelleği ve adresi temizler', async () => {
     const fetchMock = mockFetch({ ...routes, [LOGOUT]: { status: 204 } })
-    window.history.replaceState({}, '', '/?durum=Pending')
+    window.history.replaceState({}, '', '/?sekme=pool&durum=Pending')
     render(<App />)
     await screen.findByText('Çukur')
     fireEvent.click(screen.getByRole('button', { name: 'Çıkış yap' }))
