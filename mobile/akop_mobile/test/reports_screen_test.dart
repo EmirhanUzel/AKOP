@@ -49,16 +49,8 @@ Future<void> _pumpHome(WidgetTester tester, ReportRepository reports) async {
   await tester.pumpAndSettle();
 }
 
-/// Çip satırı yatay kayar ve tembel yüklenir: ekran dışındaki çipi önce görünür yapıp dokunur.
-Future<void> _tapChip(WidgetTester tester, String label) async {
-  if (find.text(label).evaluate().isEmpty) {
-    await tester.drag(find.byType(ListView).first, const Offset(2000, 0)); // başa kaydır
-    await tester.pumpAndSettle();
-    await tester.dragUntilVisible(find.text(label), find.byType(ListView).first, const Offset(-200, 0));
-  }
-  await tester.ensureVisible(find.text(label));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(label));
+Future<void> _tap(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label).first); // özet kutusu, karttaki aynı adlı rozetten önce gelir
   await tester.pumpAndSettle();
 }
 
@@ -99,27 +91,57 @@ void main() {
       expect(find.text('Çankaya, Ankara'), findsOneWidget);
       expect(find.text('2 gün önce'), findsOneWidget);
       expect(find.text('Henüz ihbarınız yok'), findsNothing);
-      // çipler: Tümü 1, Devam eden 1, Onay bekleyen 0, Çözülen 0
-      expect(find.widgetWithText(Container, '1'), findsWidgets);
+      // özet kutuları: Onay bekleyen 0, Devam eden 1, Çözülen 0
+      expect(find.text('0'), findsNWidgets(2));
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('Sizden bilgi bekleniyor'), findsNothing);
     });
 
     testApp('durum filtresi kartları süzer', (tester) async {
       await _pumpHome(tester, FakeReportRepository());
 
-      await _tapChip(tester, 'Onay bekleyen');
+      await _tap(tester, 'Onay bekleyen');
       expect(find.text('Kaldırımda çukur var'), findsNothing);
       expect(find.text('Bu durumda ihbarınız yok'), findsOneWidget);
 
-      await _tapChip(tester, 'Devam eden');
+      await _tap(tester, 'Devam eden');
       expect(find.text('Kaldırımda çukur var'), findsOneWidget);
 
-      await _tapChip(tester, 'Tümü');
+      await _tap(tester, 'Tümünü göster');
       expect(find.text('Kaldırımda çukur var'), findsOneWidget);
     });
 
-    testApp('ihbar yoksa boş durum gösterilir', (tester) async {
+    testApp('seçili özet kutusuna yeniden dokununca bütün ihbarlar gelir', (tester) async {
+      await _pumpHome(tester, FakeReportRepository());
+      await _tap(tester, 'Çözülen');
+      expect(find.text('Kaldırımda çukur var'), findsNothing);
+      await _tap(tester, 'Çözülen');
+      expect(find.text('Kaldırımda çukur var'), findsOneWidget);
+    });
+
+    testApp('ek bilgi istenen ihbar üstte uyarı olur, dokununca o ihbar açılır', (tester) async {
+      final asked = Report(
+        id: 'r2',
+        title: 'Rögar taşıyor',
+        status: ReportStatus.pending,
+        createdAt: DateTime.now(),
+        locationText: 'Çankaya, Ankara',
+        infoRequests: [InfoRequest(id: 'i1', question: 'Derinliği ne kadar?', organizationName: 'ASKİ', createdAt: DateTime.now())],
+      );
+      await _pumpHome(tester, FakeReportRepository(reports: [asked]));
+      expect(find.text('ASKİ: Derinliği ne kadar?'), findsOneWidget);
+
+      await _tap(tester, 'Sizden bilgi bekleniyor');
+      expect(find.text('Yanıtla'), findsOneWidget);
+    });
+
+    testApp('ihbar yoksa sayılar yerine nasıl ihbar edileceği anlatılır', (tester) async {
       await _pumpHome(tester, FakeReportRepository(reports: const []));
       expect(find.text('Henüz ihbarınız yok'), findsOneWidget);
+      expect(find.text('Onay bekleyen'), findsNothing);
+
+      await _tap(tester, 'İlk ihbarınızı oluşturun');
+      expect(find.text('Sorunu fotoğraflayın'), findsOneWidget);
     });
 
     testApp('yükleme hatasında Tekrar dene ile liste gelir', (tester) async {
