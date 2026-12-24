@@ -206,3 +206,7 @@
   border: 0;
   cursor: pointer;
 }
+
+.review-route {
+  margin-bottom: 20px;
+}

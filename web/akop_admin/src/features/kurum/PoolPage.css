@@ -532,3 +532,12 @@
   background-color: var(--color-gray-soft);
   border-radius: 8px;
 }
+
+.pool-merged {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--color-blue-text);
+  background-color: var(--color-blue-soft);
+  border-radius: 8px;
+}

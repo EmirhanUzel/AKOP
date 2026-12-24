@@ -27,6 +27,7 @@ export function PriorityBadge({ report: r }: { report: PoolReport }) {
 export default function ReportDetail({
   report: r,
   token,
+  oversight = false,
   onChange,
   onReviewed,
   onClose,
@@ -34,6 +35,8 @@ export default function ReportDetail({
 }: {
   report: PoolReport
   token: string
+  /** Kurumun genel görünümü: karar ve düzeltme birimindir, burada yalnızca birime yönlendirilir. */
+  oversight?: boolean
   /** Üstlen/Reddet sonrası ihbarın yeni hâli. */
   onChange: (change: (r: PoolReport) => PoolReport) => void
   /** Kategori/birim değişikliği ya da ek bilgi talebi sonrası gösterilecek sonuç; liste yeniden çekilir. */
@@ -64,7 +67,8 @@ export default function ReportDetail({
         <p className="pool-reason">Neden size gösteriliyor: {r.relevanceReason}</p>
       )}
 
-      {r.candidate && <Decision report={r} token={token} onChange={onChange} />}
+      {r.candidate && <Decision report={r} token={token} oversight={oversight} onChange={onChange} />}
+      {oversight && <ReviewTools report={r} token={token} oversight onReviewed={onReviewed} />}
 
       <div className="pool-media">
         {r.imageUrls.length > 0 ? (
@@ -129,6 +133,11 @@ export default function ReportDetail({
         </div>
       )}
 
+      {/* shortcut: havuz bağlı ihbarların yalnızca sayısını döner; backend similarReports'u doldurunca yukarıdaki liste görünür */}
+      {r.duplicateCount > 0 && r.similarReports.length === 0 && (
+        <p className="pool-merged">Bu ihbara {r.duplicateCount} ihbar daha bağlı. Bağlanan ihbarlar silinmez, kayıtları durur.</p>
+      )}
+
       <dl className="kurum-info">
         <dt>Durum</dt>
         <dd>{STATUS_LABEL[r.status]}</dd>
@@ -148,7 +157,7 @@ export default function ReportDetail({
         <dd>{r.description}</dd>
       </dl>
 
-      <ReviewTools report={r} token={token} onReviewed={onReviewed} />
+      {!oversight && <ReviewTools report={r} token={token} onReviewed={onReviewed} />}
     </section>
   )
 }
@@ -157,10 +166,12 @@ export default function ReportDetail({
 function Decision({
   report: r,
   token,
+  oversight,
   onChange,
 }: {
   report: PoolReport
   token: string
+  oversight: boolean
   onChange: (change: (r: PoolReport) => PoolReport) => void
 }) {
   const candidate = r.candidate!
@@ -207,6 +218,8 @@ function Decision({
       </p>
     )
   }
+
+  if (oversight) return <p className="pool-decision" role="status">{candidate.departmentName} biriminin kararı bekleniyor.</p>
 
   return (
     <div className="pool-decide">

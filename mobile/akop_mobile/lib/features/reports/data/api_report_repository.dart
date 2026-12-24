@@ -159,7 +159,6 @@ class ApiReportRepository implements ReportRepository {
       reportCount: j['reportCount'] is num ? (j['reportCount'] as num).toInt() : 1,
       city: city,
       district: district,
-      priority: ReportPriority.fromJson(j['priority']),
       routing: ReportRouting.fromJson(j['routing']),
       // Bağlı ihbarda ana ihbarın kimliği; detayda "daha önce bildirildi" notunu açar
       duplicateOfReportId: j['duplicateOfReportId'] is String ? j['duplicateOfReportId'] as String : null,
