@@ -94,6 +94,8 @@ describe('ihbar havuzu', () => {
     expect(detail.textContent).toContain('Neden bu öncelik?')
     expect(within(detail).getAllByRole('listitem').map((li) => li.textContent)).toContain('Trafiği engelliyor')
     expect(detail.textContent).toContain('45 / 100')
+    expect(detail.textContent).toContain('Sorun ne büyüklükte?Büyük')
+    expect(within(detail).getByRole('region', { name: 'İhbarın konumu' })).toBeTruthy()
     expect(detail.textContent).toContain('Yönlendirilen birimFen İşleri Müdürlüğü')
   })
 
@@ -145,13 +147,13 @@ describe('ihbar havuzu', () => {
   it('havuz ve adaylar reportId ile birleşir; aday olmayan ihbar ilgili sayılmaz', () => {
     const item = (id: string, score: number, district: string | null): PoolItem => ({
       id, title: null, description: '', categoryCode: 'ROAD_DAMAGE', subcategoryCode: 'POTHOLE',
-      city: 'Ankara', district, locationDescription: null, status: 'Pending', createdAt: '2026-12-10T10:00:00Z',
+      city: 'Ankara', district, locationDescription: null, latitude: 39.92, longitude: 32.85, answers: { SIZE: 'LARGE', ESKI_SORU: 'YES' }, status: 'Pending', createdAt: '2026-12-10T10:00:00Z',
       imageUrls: [], priority: { score, level: 'Low', label: 'Düşük', reasons: [] }, duplicateCount: 0, similarReports: [],
     })
     const candidate: Candidate = {
       id: 'c1', reportId: 'a', departmentName: 'Fen İşleri Müdürlüğü', status: 'Proposed', proposedAt: '', acceptedByOrganizationName: null,
     }
-    const categories = [{ code: 'ROAD_DAMAGE', name: 'Yol hasarı', subcategories: [{ code: 'POTHOLE', name: 'Çukur' }] }]
+    const categories = [{ code: 'ROAD_DAMAGE', name: 'Yol hasarı', subcategories: [{ code: 'POTHOLE', name: 'Çukur' }], questions: [{ code: 'SIZE', text: 'Sorun ne büyüklükte?', options: [{ code: 'LARGE', text: 'Büyük' }] }] }]
 
     const [b, a] = mergePool([item('a', 10, 'Çankaya'), item('b', 50, null)], [candidate], categories)
     expect(b).toMatchObject({ id: 'b', relevant: false, relevanceReason: null, candidate: null, title: 'Yol hasarı' })
@@ -160,6 +162,7 @@ describe('ihbar havuzu', () => {
       relevant: true,
       relevanceReason: 'Fen İşleri Müdürlüğü birimine yönlendirildi · Çankaya · Yol hasarı',
       subcategoryName: 'Çukur',
+      answers: [{ question: 'Sorun ne büyüklükte?', answer: 'Büyük' }],
       candidate,
     })
 

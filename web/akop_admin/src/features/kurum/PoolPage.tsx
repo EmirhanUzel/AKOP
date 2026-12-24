@@ -5,11 +5,11 @@ import LoadError from '../../shared/components/LoadError'
 import {
   fetchPool,
   PRIORITY_LABEL,
-  relativeTime,
   STATUS_LABEL,
   type PoolReport,
 } from './pool'
-import ReportDetail, { PriorityBadge } from './ReportDetail'
+import ReportDetail from './ReportDetail'
+import ReportItem from './ReportItem'
 import ReviewToast from './ReviewToast'
 import './PoolPage.css'
 
@@ -77,9 +77,7 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
         </div>
       )}
 
-      <section className="org-card" aria-labelledby="pool-title">
-        <h2 id="pool-title">İhbar havuzu</h2>
-
+      <section className="org-card pool-bar" aria-label="Filtreler">
         <div className="pool-filters">
           <input
             type="search"
@@ -115,42 +113,33 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
         {error && <LoadError message="İhbarlar yüklenemedi." onRetry={refetch} />}
         {!reports && !error && <p className="org-note">Yükleniyor…</p>}
         {reports && shown.length === 0 && <p className="org-note">Bu filtrelere uyan ihbar yok.</p>}
+      </section>
 
-        <ul className="pool-list">
-          {shown.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                className="pool-item"
-                aria-current={r.id === selectedId ? 'true' : undefined}
-                onClick={() => open(r)}
-              >
-                <span className="pool-item-head">
-                  <PriorityBadge report={r} />
-                  <span className="pool-item-title">{r.title}</span>
-                  <span className={`pool-status pool-status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
-                </span>
-                <span className="pool-item-meta">
-                  {r.categoryName} · {r.district ? `${r.district}, ` : ''}{r.city} · {relativeTime(r.createdAt)}
-                </span>
+      {reports && reports.length > 0 && (
+        <div className={selected ? 'pool-split pool-split-open' : 'pool-split'}>
+          <ul className="pool-list">
+            {shown.map((r) => (
+              <ReportItem key={r.id} report={r} token={token} selected={r.id === selectedId} onOpen={() => open(r)}>
+                <span className={`pool-status pool-status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
                 {r.relevant && <span className="pool-relevant">Kurumunuza yönlendirildi</span>}
                 {r.duplicateCount > 0 && <span className="pool-dup-badge">+{r.duplicateCount} benzer ihbar</span>}
                 {r.awaitingInfo && <span className="pool-awaiting">Ek bilgi bekleniyor</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {selected && (
-        <ReportDetail
-          key={selected.id}
-          report={selected}
-          token={token}
-          onChange={(change) => update(selected.id, change)}
-          onReviewed={reviewed}
-          onClose={() => setUrlParam('ihbar', '')}
-        />
+              </ReportItem>
+            ))}
+          </ul>
+          {selected ? (
+            <ReportDetail
+              key={selected.id}
+              report={selected}
+              token={token}
+              onChange={(change) => update(selected.id, change)}
+              onReviewed={reviewed}
+              onClose={() => setUrlParam('ihbar', '')}
+            />
+          ) : (
+            <p className="pool-none">Ayrıntısını görmek için listeden bir ihbar seçin.</p>
+          )}
+        </div>
       )}
 
       {notice && <ReviewToast message={notice} onClose={() => setNotice('')} />}

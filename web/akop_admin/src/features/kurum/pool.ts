@@ -35,6 +35,10 @@ export type PoolItem = {
   city: string
   district: string | null
   locationDescription: string | null
+  latitude: number
+  longitude: number
+  /** Vatandaşın form cevapları: soru kodu → seçenek kodu. */
+  answers: Record<string, string>
   status: PoolStatus
   createdAt: string
   imageUrls: string[]
@@ -45,7 +49,10 @@ export type PoolItem = {
   similarReports: SimilarReport[]
 }
 
-export type Category = { code: string; name: string; subcategories?: { code: string; name: string }[] }
+type Named = { code: string; name: string }
+type Question = { code: string; text: string; options: { code: string; text: string }[] }
+
+export type Category = Named & { subcategories?: Named[]; questions?: Question[] }
 
 /** Aynı soruna ait olabileceği tespit edilen yakın ihbar. */
 export type SimilarReport = {
@@ -71,6 +78,9 @@ export type PoolReport = {
   city: string
   district: string | null
   locationText: string
+  latitude: number
+  longitude: number
+  answers: { question: string; answer: string }[]
   createdAt: string
   status: PoolStatus
   /** Sunucudaki göreli adresler; JWT ister, AuthPhoto ile gösterilir. */
@@ -105,6 +115,14 @@ export function sortByPriority<T extends { priority: Priority; createdAt: string
   return [...list].sort((a, b) => b.priority.score - a.priority.score || b.createdAt.localeCompare(a.createdAt))
 }
 
+/** Cevap kodlarını soru ve seçenek metinlerine çevirir; bilinmeyenler atlanır (mobil uygulamadaki ile aynı). */
+function answerTexts(category: Category | undefined, answers: Record<string, string>) {
+  return (category?.questions ?? []).flatMap((q) => {
+    const option = q.options.find((o) => o.code === answers[q.code])
+    return option ? [{ question: q.text, answer: option.text }] : []
+  })
+}
+
 /**
  * Havuz ihbarlarını kurumun adaylıklarıyla reportId üzerinden birleştirir.
  * Aday olmayan ya da adaylığı geri çekilen ihbar relevant: false olur; aday olan ihbarın gerekçesi birim · ilçe · kategori.
@@ -128,6 +146,9 @@ export function mergePool(items: PoolItem[], candidates: Candidate[], categories
         city: r.city,
         district: r.district,
         locationText: r.locationDescription ?? '',
+        latitude: r.latitude,
+        longitude: r.longitude,
+        answers: answerTexts(category, r.answers),
         createdAt: r.createdAt,
         status: r.status,
         imageUrls: r.imageUrls,

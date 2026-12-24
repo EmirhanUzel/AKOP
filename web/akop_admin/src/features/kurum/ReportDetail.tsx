@@ -10,6 +10,7 @@ import {
   STATUS_LABEL,
   type PoolReport,
 } from './pool'
+import ReportMap from './ReportMap'
 import ReviewTools from './ReviewTools'
 import './PoolPage.css'
 
@@ -41,50 +42,74 @@ export default function ReportDetail({
   children?: ReactNode
 }) {
   const ref = useRef<HTMLElement>(null)
-  // Ayrıntı listenin altında açılır; görünür alana kaydırılır (jsdom'da scrollIntoView yok)
+  // Klavye ve ekran okuyucu ayrıntıdan devam eder; dar ekranda liste yerine ayrıntı açıldığından başa kaydırır
   useEffect(() => {
-    ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    ref.current?.focus()
   }, [r.id])
 
   return (
-    <section ref={ref} className="org-card pool-detail" aria-labelledby="pool-detail-title">
+    <section ref={ref} tabIndex={-1} className="org-card pool-detail" aria-labelledby="pool-detail-title">
       <div className="pool-detail-head">
-        <h2 id="pool-detail-title">{r.title}</h2>
+        <div>
+          <h2 id="pool-detail-title">{r.title}</h2>
+          <p className="pool-item-meta">
+            {r.categoryName} · {r.district ? `${r.district}, ` : ''}{r.city} · {relativeTime(r.createdAt)}
+          </p>
+        </div>
+        <span className={`pool-status pool-status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
         <button type="button" className="org-secondary" onClick={onClose}>Kapat</button>
       </div>
-
-      {r.imageUrls.length > 0 ? (
-        <div className="pool-photos" aria-label="İhbar fotoğrafları" tabIndex={0}>
-          {r.imageUrls.map((url, i) => (
-            <AuthPhoto key={url} path={url} token={token} alt={`Fotoğraf ${i + 1}`} />
-          ))}
-        </div>
-      ) : (
-        <p className="pool-no-photo">Bu ihbarın fotoğrafı yok.</p>
-      )}
-
-      {children}
 
       {r.relevant && r.relevanceReason && (
         <p className="pool-reason">Neden size gösteriliyor: {r.relevanceReason}</p>
       )}
 
-      <div className="pool-why">
-        <h3>
-          Neden bu öncelik? <PriorityBadge report={r} /> <span className="pool-score">{r.priority.score} / 100</span>
-        </h3>
-        {r.priority.reasons.length > 0 ? (
-          <ul>
-            {r.priority.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
+      {r.candidate && <Decision report={r} token={token} onChange={onChange} />}
+
+      <div className="pool-media">
+        {r.imageUrls.length > 0 ? (
+          <div className="pool-photos" aria-label="İhbar fotoğrafları" tabIndex={0}>
+            {r.imageUrls.map((url, i) => (
+              <AuthPhoto key={url} path={url} token={token} alt={`Fotoğraf ${i + 1}`} />
             ))}
-          </ul>
+          </div>
         ) : (
-          <p className="org-note">Öncelik artıran bir durum bildirilmedi.</p>
+          <p className="pool-photo-empty">Bu ihbarın fotoğrafı yok.</p>
         )}
+        <ReportMap latitude={r.latitude} longitude={r.longitude} />
       </div>
 
-      {r.candidate && <Decision report={r} token={token} onChange={onChange} />}
+      {children}
+
+      <div className="pool-facts">
+        <div className="pool-why">
+          <h3>
+            Neden bu öncelik? <PriorityBadge report={r} /> <span className="pool-score">{r.priority.score} / 100</span>
+          </h3>
+          {r.priority.reasons.length > 0 ? (
+            <ul>
+              {r.priority.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="org-note">Öncelik artıran bir durum bildirilmedi.</p>
+          )}
+        </div>
+        {r.answers.length > 0 && (
+          <div className="pool-why">
+            <h3>Vatandaşın cevapları</h3>
+            <dl className="pool-answers">
+              {r.answers.map((a) => (
+                <div key={a.question}>
+                  <dt>{a.question}</dt>
+                  <dd>{a.answer}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+      </div>
 
       {r.similarReports.length > 0 && (
         <div className="pool-similar">
