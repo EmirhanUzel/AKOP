@@ -26,52 +26,9 @@ String routingSummary(ReportRouting routing) {
   }
 }
 
-/// Öncelik rozeti. Acil ve Yüksek dolu ve simgeli (vurgulu), Orta ve Düşük sade.
-class PriorityBadge extends StatelessWidget {
-  const PriorityBadge(this.priority, {super.key, this.compact = false});
-
-  final ReportPriority priority;
-
-  /// Kart için küçük çip.
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final (bg, fg) = switch (priority.level) {
-      PriorityLevel.critical => (AppColors.danger, Colors.white),
-      PriorityLevel.high => (AppColors.warningBg, AppColors.warning),
-      PriorityLevel.medium => (AppColors.infoBg, AppColors.info),
-      PriorityLevel.low => (AppColors.neutralBg, AppColors.neutral),
-    };
-    final strong = priority.level == PriorityLevel.critical || priority.level == PriorityLevel.high;
-    return Semantics(
-      label: 'Öncelik: ${priority.label}',
-      excludeSemantics: true,
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: compact ? 2 : 4),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12),
-          border: priority.level == PriorityLevel.high ? Border.all(color: AppColors.warning) : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (strong) ...[Icon(Icons.priority_high, size: compact ? 12 : 14, color: fg), const SizedBox(width: 2)],
-            Text(
-              compact ? priority.label : 'Öncelik: ${priority.label}',
-              style: TextStyle(fontSize: compact ? 11 : 12, fontWeight: strong ? FontWeight.w700 : FontWeight.w600, color: fg),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 enum _Step { done, current, problem, action, waiting }
 
-/// Süreç zaman çizelgesi: alındı → önceliklendirildi → kuruma yönlendirildi → kurum değerlendirmesi → çözüldü.
+/// Süreç zaman çizelgesi: alındı → kuruma yönlendirildi → kurum değerlendirmesi → çözüldü.
 /// Kurum ek bilgi istediyse değerlendirmeden önce bir "Ek bilgi" adımı daha görünür.
 class StatusTimeline extends StatelessWidget {
   const StatusTimeline(this.report, {super.key});
@@ -95,7 +52,6 @@ class StatusTimeline extends StatelessWidget {
 
     final steps = <(String, String?, _Step)>[
       ('İhbar alındı', _date(r.createdAt), _Step.done),
-      ('Önceliklendirildi', r.priority?.label, after(r.priority == null ? _Step.current : _Step.done)),
       switch (state) {
         RoutingState.unrouted => ('Uygun kurum aranıyor', 'Manuel incelemede', after(_Step.current)),
         null => ('Kuruma yönlendirilecek', null, after(_Step.waiting)),

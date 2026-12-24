@@ -79,18 +79,7 @@ class ReportCard extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    // Uzun durum adında ("Ek bilgi bekleniyor") öncelik çipi alt satıra iner
-                    Expanded(
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          StatusBadge(report.stage),
-                          if (report.priority case final priority?) PriorityBadge(priority, compact: true),
-                        ],
-                      ),
-                    ),
+                    Expanded(child: Align(alignment: Alignment.centerLeft, child: StatusBadge(report.stage))),
                     const SizedBox(width: 6),
                     Text(relativeTime(report.createdAt, DateTime.now()), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                   ],
