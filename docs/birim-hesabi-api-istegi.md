@@ -4,6 +4,20 @@ Bu belge, panelde yapılan "yönetici görünümü" değişikliğinin backend'de
 
 Yol ve alan adları öneridir. Değişirse frontend'e haber verilmesi yeterlidir.
 
+## Emirhan'ın vereceği karar
+
+**Hiçbir birime yönlendirilemeyen ihbarı kim inceleyecek?**
+
+Bugün bu ihbarlar her birimin İnceleme sayfasında görünüyor. Aynı ihbara birden fazla birim bakabilir ya da herkes başkasını bekleyebilir.
+
+| Seçenek | Sonucu |
+|---|---|
+| A. Kurum hesabı | Tek sorumlu olur, kurum ihbarı uygun birime verir. Kurumun aday olmadığı ihbarı birime atayabilmesi için yeni uç gerekir. Frontend İnceleme'yi kurum görünümüne de ekler. |
+| B. Bütün birimler | Bugünkü davranış, frontend değişmez. Sahipsiz kalma riski sürer. |
+| C. Seçilen tek birim | Kurum bir "karşılama birimi" belirler. Birim kaydına yeni alan gerekir. |
+
+Karar: _Emirhan yazacak_
+
 ## Öncelik sırası
 
 | Sıra | İstek | Servis | Olmazsa ne eksik kalır |
@@ -37,7 +51,7 @@ Birim süzgeci istemciden gelen parametreyle değil, token'daki `departmentId` i
 
 Kurumun kısıtlanması birim hesaplarıyla aynı anda yayına alınmalı. Önce kısıtlanırsa ihbarları üstlenecek kimse kalmaz.
 
-**Karar gereken nokta:** Hiçbir birime yönlendirilemeyen ihbarı kim inceleyecek? Frontend bu ihbarları şu an her birimin İnceleme sayfasında gösteriyor.
+Hiçbir birime yönlendirilemeyen ihbarın yetkisi aşağıdaki karara bağlıdır.
 
 **Aday yanıtına ek alan:** `GET /api/Candidates/mine` yalnızca `departmentName` dönüyor. `departmentId` de dönerse frontend birimi adla değil kimlikle eşleştirir. Bugün birimin adı değişirse eski ihbarlar tabloda eski adla ayrı satırda görünür.
 
