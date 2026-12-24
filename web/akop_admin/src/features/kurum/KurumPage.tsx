@@ -1,6 +1,6 @@
 import { INSTITUTION_API, request } from '../../core/api/http'
 import { useLive } from '../../core/api/useLive'
-import { openTab, useUrlParam } from '../../core/urlParams'
+import { openTab, openUnit, useUrlParam } from '../../core/urlParams'
 import AdminLayout from '../../shared/components/AdminLayout'
 import LoadError from '../../shared/components/LoadError'
 import DepartmentsSection from './DepartmentsSection'
@@ -21,19 +21,32 @@ type Organization = {
 
 type KurumTab = 'summary' | 'pool' | 'review' | 'org'
 
-const TABS: { id: KurumTab; label: string }[] = [
+type Tab = { id: KurumTab; label: string }
+
+/** Kurumun genel görünümü: birimleri izler ve ihbarı birime yönlendirir; ihbar üzerindeki işlemler birimdedir. */
+const ORG_TABS: Tab[] = [
   { id: 'summary', label: 'Özet' },
   { id: 'pool', label: 'İhbar havuzu' },
-  { id: 'review', label: 'İnceleme' },
   { id: 'org', label: 'Kurumum' },
+]
+
+const UNIT_TABS: Tab[] = [
+  { id: 'summary', label: 'Özet' },
+  { id: 'pool', label: 'İhbarlar' },
+  { id: 'review', label: 'İnceleme' },
 ]
 
 const initials = (name: string) => name.split(' ').slice(0, 2).map((w) => w[0]).join('')
 
-/** Kurum paneli: özet, ihbar havuzu, manuel inceleme ve kurum bilgileri (GET /api/Organizations/me). */
+/**
+ * Kurum paneli: kurumun genel görünümü ve adreste ?birim= varsa o birimin sayfası.
+ * shortcut: birimlerin kendi hesabı yok, sayfayı kurum hesabı açar; backend birim hesabı verince girişe göre seçilmeli
+ */
 export default function KurumPage({ token, onSignOut }: { token: string; onSignOut: () => void }) {
   const param = useUrlParam('sekme')
-  const tab = TABS.find((t) => t.id === param)?.id ?? 'summary'
+  const unit = useUrlParam('birim')
+  const tabs = unit ? UNIT_TABS : ORG_TABS
+  const tab = tabs.find((t) => t.id === param)?.id ?? 'summary'
   const { data: org, error, refetch } = useLive(
     ['org'],
     () => request<Organization>(`${INSTITUTION_API}/Organizations/me`, {}, token),
@@ -42,17 +55,23 @@ export default function KurumPage({ token, onSignOut }: { token: string; onSignO
 
   return (
     <AdminLayout
-      pages={TABS}
+      pages={tabs}
       page={tab}
       onNavigate={(t) => openTab(t)}
       onSignOut={onSignOut}
       wide={tab !== 'org'}
-      title={tab === 'review' ? 'İnceleme bekleyen ihbarlar' : TABS.find((t) => t.id === tab)!.label}
-      org={org?.name}
+      title={tab === 'review' ? 'İnceleme bekleyen ihbarlar' : tabs.find((t) => t.id === tab)!.label}
+      org={unit || org?.name}
     >
-      {tab === 'summary' && <SummaryPage token={token} onSignOut={onSignOut} />}
-      {tab === 'pool' && <PoolPage token={token} onSignOut={onSignOut} />}
-      {tab === 'review' && <ReviewPage token={token} onSignOut={onSignOut} />}
+      {unit && (
+        <div className="kurum-unit">
+          <p><strong>{unit}</strong> biriminin sayfasındasınız.</p>
+          <button type="button" className="org-secondary" onClick={() => openUnit('')}>Kurum görünümüne dön</button>
+        </div>
+      )}
+      {tab === 'summary' && <SummaryPage key={unit} token={token} unit={unit} orgName={org?.name} onSignOut={onSignOut} />}
+      {tab === 'pool' && <PoolPage key={unit} token={token} unit={unit} onSignOut={onSignOut} />}
+      {tab === 'review' && <ReviewPage key={unit} token={token} unit={unit} onSignOut={onSignOut} />}
       {tab === 'org' && (
         <section className="org-card kurum-head" aria-labelledby="kurum-title">
           <span className="kurum-initials" aria-hidden="true">{org ? initials(org.name) : ''}</span>

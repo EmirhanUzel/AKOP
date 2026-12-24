@@ -25,7 +25,13 @@ export function setUrlParam(name: string, value: string) {
   go('replaceState', params)
 }
 
-/** Sekmeye verilen süzgeçlerle geçer; önceki sekmeninkiler silinir, tarayıcının Geri düğmesi önceki sekmeyi açar. */
-export const openTab = (tab: string, filters?: Record<string, string>) => go('pushState', new URLSearchParams({ sekme: tab, ...filters }))
+/** Sekmeye verilen süzgeçlerle geçer; önceki sekmeninkiler silinir, açık birim kalır. Tarayıcının Geri düğmesi önceki sekmeyi açar. */
+export function openTab(tab: string, filters?: Record<string, string>) {
+  const unit = new URLSearchParams(window.location.search).get('birim')
+  go('pushState', new URLSearchParams({ ...(unit && { birim: unit }), sekme: tab, ...filters }))
+}
+
+/** Birimin sayfasını açar; boş ad kurumun genel görünümüne döner. */
+export const openUnit = (name: string) => go('pushState', new URLSearchParams(name ? { birim: name } : {}))
 
 export const clearUrlParams = () => go('replaceState', new URLSearchParams())

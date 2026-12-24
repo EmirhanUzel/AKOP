@@ -11,14 +11,19 @@ import {
 import ReportDetail from './ReportDetail'
 import ReportItem from './ReportItem'
 import ReviewToast from './ReviewToast'
+import { inUnit } from './units'
 import './PoolPage.css'
 
 /** Adresten gelen değer [labels] anahtarlarından biri değilse süzgeç boş sayılır. */
 const oneOf = <K extends string>(labels: Record<K, string>, value: string) => (Object.keys(labels) as K[]).find((k) => k === value) ?? ''
 
-/** Kurumun ihbar havuzu: öncelik sırasında ihbarlar, kuruma yönlendirilenler için bildirim, ayrıntı ve Üstlen/Reddet. */
-export default function PoolPage({ token, onSignOut }: { token: string; onSignOut?: () => void }) {
-  const { data: reports, error, refetch, setData } = useLive(['pool'], () => fetchPool(token), onSignOut)
+/**
+ * İhbarlar öncelik sırasında, ayrıntısıyla. [unit] verilirse yalnızca o birimin ihbarları ve Üstlen/Reddet;
+ * verilmezse kurumun bütün havuzu ve birime yönlendirme.
+ */
+export default function PoolPage({ token, unit, onSignOut }: { token: string; unit?: string; onSignOut?: () => void }) {
+  const { data: pool, error, refetch, setData } = useLive(['pool'], () => fetchPool(token), onSignOut)
+  const reports = useMemo(() => (unit ? pool?.filter((r) => inUnit(r, unit)) : pool), [pool, unit])
   const onlyRelevant = useUrlParam('ilgili') === '1'
   const categoryParam = useUrlParam('kategori')
   const status = oneOf(STATUS_LABEL, useUrlParam('durum'))
@@ -71,9 +76,9 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
         <div className="pool-alert" role="status">
           <span className="pool-alert-dot" aria-hidden="true" />
           <p>
-            <strong>{unseen.length} yeni ihbar</strong> kurumunuzla ilgili olabilir.
+            <strong>{unseen.length} yeni ihbar</strong> {unit ? 'biriminize yönlendirildi.' : 'kurumunuzla ilgili olabilir.'}
           </p>
-          <button type="button" onClick={() => setUrlParam('ilgili', '1')}>Göster</button>
+          {!unit && <button type="button" onClick={() => setUrlParam('ilgili', '1')}>Göster</button>}
         </div>
       )}
 
@@ -104,15 +109,17 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
-          <label className="pool-toggle">
-            <input type="checkbox" checked={onlyRelevant} onChange={(e) => setUrlParam('ilgili', e.target.checked ? '1' : '')} />
-            Yalnızca kurumumla ilgili olabilecekler
-          </label>
+          {!unit && (
+            <label className="pool-toggle">
+              <input type="checkbox" checked={onlyRelevant} onChange={(e) => setUrlParam('ilgili', e.target.checked ? '1' : '')} />
+              Yalnızca kurumumla ilgili olabilecekler
+            </label>
+          )}
         </div>
 
         {error && <LoadError message="İhbarlar yüklenemedi." onRetry={refetch} />}
         {!reports && !error && <p className="org-note">Yükleniyor…</p>}
-        {reports && shown.length === 0 && <p className="org-note">Bu filtrelere uyan ihbar yok.</p>}
+        {reports && shown.length === 0 && <p className="org-note">{reports.length > 0 ? 'Bu filtrelere uyan ihbar yok.' : 'Henüz ihbar yok.'}</p>}
       </section>
 
       {reports && reports.length > 0 && (
@@ -121,7 +128,7 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
             {shown.map((r) => (
               <ReportItem key={r.id} report={r} token={token} selected={r.id === selectedId} onOpen={() => open(r)}>
                 <span className={`pool-status pool-status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
-                {r.relevant && <span className="pool-relevant">Kurumunuza yönlendirildi</span>}
+                {!unit && r.relevant && <span className="pool-relevant">{r.candidate!.departmentName}</span>}
                 {r.duplicateCount > 0 && <span className="pool-dup-badge">+{r.duplicateCount} benzer ihbar</span>}
                 {r.awaitingInfo && <span className="pool-awaiting">Ek bilgi bekleniyor</span>}
               </ReportItem>
@@ -132,6 +139,7 @@ export default function PoolPage({ token, onSignOut }: { token: string; onSignOu
               key={selected.id}
               report={selected}
               token={token}
+              oversight={!unit}
               onChange={(change) => update(selected.id, change)}
               onReviewed={reviewed}
               onClose={() => setUrlParam('ihbar', '')}
