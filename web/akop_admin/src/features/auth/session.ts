@@ -1,8 +1,7 @@
-export type Session = { token: string; role: string }
+export type Session = { token: string; role: string; refreshToken?: string }
 
 const KEY = 'akop_session'
 
-// shortcut: refresh token kullanılmıyor; access token bitince kullanıcı yeniden giriş yapar
 export function loadSession(): Session | null {
   try {
     return JSON.parse(sessionStorage.getItem(KEY) ?? 'null')

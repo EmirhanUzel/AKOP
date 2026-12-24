@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
+import { useCallback, useState, type SubmitEvent } from 'react'
 import { ApiError, INSTITUTION_API, request } from '../../core/api/http'
+import { useLive } from '../../core/api/useLive'
+import LoadError from '../../shared/components/LoadError'
 import './OrganizationsPage.css'
 
 type OrganizationType = { id: number; name: string }
 
 export default function OrganizationTypesPage({ token, onSignOut }: { token: string; onSignOut: () => void }) {
-  const [types, setTypes] = useState<OrganizationType[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const { data: types, error, refetch, setData } = useLive(
+    ['organization-types'],
+    () => request<OrganizationType[]>(`${INSTITUTION_API}/OrganizationTypes`, {}, token),
+    onSignOut,
+  )
 
   const [name, setName] = useState('')
   const [nameError, setNameError] = useState('')
@@ -22,17 +26,6 @@ export default function OrganizationTypesPage({ token, onSignOut }: { token: str
     },
     [onSignOut],
   )
-
-  useEffect(() => {
-    let active = true
-    request<OrganizationType[]>(`${INSTITUTION_API}/OrganizationTypes`, {}, token)
-      .then((list) => active && setTypes(list))
-      .catch((err) => active && setLoadError(messageOf(err)))
-      .finally(() => active && setLoading(false))
-    return () => {
-      active = false
-    }
-  }, [token, messageOf])
 
   async function addType(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -50,7 +43,7 @@ export default function OrganizationTypesPage({ token, onSignOut }: { token: str
         { method: 'POST', body: JSON.stringify({ name }) },
         token,
       )
-      setTypes((list) => [...list, created])
+      await setData((list) => [...list, created])
       setName('')
     } catch (err) {
       setFormError(messageOf(err))
@@ -79,10 +72,10 @@ export default function OrganizationTypesPage({ token, onSignOut }: { token: str
 
       <section className="org-card" aria-labelledby="type-list-title">
         <h2 id="type-list-title">Kayıtlı türler</h2>
-        {loading && <p className="org-note">Yükleniyor…</p>}
-        {loadError && <p className="org-form-error" role="alert">{loadError}</p>}
-        {!loading && !loadError && types.length === 0 && <p className="org-note">Henüz kurum türü eklenmemiş.</p>}
-        {types.length > 0 && (
+        {!types && !error && <p className="org-note">Yükleniyor…</p>}
+        {error && <LoadError message={error.message} onRetry={refetch} />}
+        {types?.length === 0 && <p className="org-note">Henüz kurum türü eklenmemiş.</p>}
+        {types && types.length > 0 && (
           <ul className="org-type-list">
             {types.map((t) => (
               <li key={t.id}>{t.name}</li>

@@ -61,7 +61,7 @@ describe('ihbar havuzu', () => {
 
   it('kategori, durum ve arama birlikte süzer', async () => {
     render(<PoolPage token="t" />)
-    await screen.findByRole('list')
+    await screen.findByText('Boru patlağı')
     fireEvent.change(screen.getByLabelText('Durum'), { target: { value: 'Pending' } })
     expect(items()).toEqual(['Boru patlağı', 'Okul önünde derin çukur', 'Sokak lambası yanmıyor'])
     fireEvent.change(screen.getByLabelText('Kategori'), { target: { value: 'WATER_LEAK' } })
@@ -72,7 +72,7 @@ describe('ihbar havuzu', () => {
 
   it('varsayılan sıra önceliğe göre, öncelik filtresi süzer', async () => {
     render(<PoolPage token="t" />)
-    await screen.findByRole('list')
+    await screen.findByText('Boru patlağı')
     expect(items()).toEqual([
       'Boru patlağı',
       'Okul önünde derin çukur',
