@@ -88,6 +88,7 @@ public class RoutingApiTests : IDisposable
         Assert.Equal(new[] { "Çankaya Belediyesi", "Ankara Büyükşehir Belediyesi" }, summary.Organizations.Select(o => o.Name));
         Assert.All(summary.Organizations, organization => Assert.Equal("Proposed", organization.Status));
         Assert.Null(summary.AcceptedBy);
+        Assert.Null(summary.AcceptedByOrganizationId);
     }
 
     [Fact]
@@ -183,6 +184,7 @@ public class RoutingApiTests : IDisposable
         var summary = await Summary(reportId);
         Assert.Equal("Accepted", summary.State);
         Assert.Equal("Çankaya Belediyesi", summary.AcceptedBy);
+        Assert.Equal(Cankaya, summary.AcceptedByOrganizationId);
 
         var buyuksehir = (await Mine(Buyuksehir)).Single();
         Assert.Equal("Closed", buyuksehir.Status);

@@ -12,6 +12,9 @@ public class RouteSummaryDto
 
     // Üstlenen kurumun adı; yoksa null
     public string? AcceptedBy { get; set; }
+
+    // Üstlenen kurumun kimliği; ReportService "yalnızca üstlenen kurum" kontrolünde kullanır, vatandaşa iletilmez
+    public Guid? AcceptedByOrganizationId { get; set; }
 }
 
 public class RouteOrganizationDto

@@ -131,6 +131,44 @@ public class ReportReviewService : IReportReviewService
         };
     }
 
+    // Üstlenen kurum işi bitirince ihbarı kapatır; bağlı ihbarlar da çözülür (vatandaş "Çözüldü"yü ana ihbardan
+    // devralmaz, kendi durumunu görür). Üstlenen kurum RoutingService'ten sorulur (tek doğru kaynak orası)
+    public async Task<ReportStatusDto> ResolveAsync(Guid reportId, Reviewer reviewer)
+    {
+        var report = await GetInCityAsync(reportId, reviewer);
+
+        if (report.DuplicateOfReportId != null)
+        {
+            throw new ArgumentException("Bağlı ihbar ana ihbar üzerinden çözülür.");
+        }
+
+        switch (report.Status)
+        {
+            case ReportStatus.Resolved:
+                throw new InvalidOperationException("İhbar zaten çözüldü.");
+            case ReportStatus.Pending:
+                throw new InvalidOperationException("Önce ihbarı üstlenmelisiniz.");
+        }
+
+        var acceptedBy = await _routingClient.GetAcceptedOrganizationIdAsync(report.Id);
+
+        if (acceptedBy != reviewer.OrganizationId)
+        {
+            throw new UnauthorizedAccessException("İhbarı yalnızca üstlenen kurum çözebilir.");
+        }
+
+        report.Status = ReportStatus.Resolved;
+
+        foreach (var linked in await _reportRepository.GetLinkedForUpdateAsync(report.Id))
+        {
+            linked.Status = ReportStatus.Resolved;
+        }
+
+        await _reportRepository.SaveChangesAsync();
+
+        return new ReportStatusDto { ReportId = report.Id, Status = report.Status.ToString() };
+    }
+
     // "Yönlendirilemedi" ihbarı için: servis o an kapalıydı ya da sonradan birim eklendi. Sorumlular yeniden aranır,
     // ret kararları olduğu gibi kalır
     public async Task<RoutingDto> RerouteAsync(Guid reportId, Reviewer reviewer)
