@@ -11,8 +11,12 @@ public interface IReportService
     Task<ReportResponseDto?> GetMineByIdAsync(Guid reportId, string citizenId);
     List<CategoryDto> GetCategories();
     Task<ReportImageFile?> GetImageAsync(Guid reportId, Guid imageId, string citizenId);
-    Task<List<PoolReportDto>> GetPoolAsync(string organizationCity);
-    Task<List<ReviewQueueItemDto>> GetReviewQueueAsync(string organizationCity);
+    // department verilirse (birim hesabı) yalnızca birimin aday olduğu ihbarlar
+    Task<List<PoolReportDto>> GetPoolAsync(string organizationCity, DepartmentScope? department = null);
+    Task<List<ReviewQueueItemDto>> GetReviewQueueAsync(string organizationCity, DepartmentScope? department = null);
     Task<ReportImageFile?> GetPoolImageAsync(Guid reportId, Guid imageId, string organizationCity);
     Task<bool> MarkAcceptedAsync(Guid reportId);
 }
+
+// Birim hesabının görebildiği ihbarlar: kurumun bu birimine yönlendirilenler
+public record DepartmentScope(Guid OrganizationId, Guid DepartmentId);

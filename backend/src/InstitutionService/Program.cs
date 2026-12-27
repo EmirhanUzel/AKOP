@@ -108,7 +108,7 @@ builder.Services.AddAuthorization(options =>
         AuthorizationPolicyNames.OrganizationMemberOnly,
         policy =>
         {
-            policy.RequireRole(RoleNames.OrgManager, RoleNames.FieldStaff);
+            policy.RequireRole(RoleNames.OrgManager, RoleNames.DepartmentManager, RoleNames.FieldStaff);
             policy.RequireClaim("institutionId");
         }
     );

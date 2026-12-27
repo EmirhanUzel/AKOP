@@ -487,12 +487,28 @@ public class ReportService : IReportService
 
     // Kurum havuzu: kurumun ilindeki ana ihbarlar, öncelik puanına göre (eşitse eski ihbar önce).
     // Puan okurken hesaplandığı için sıralama bellekte yapılır
-    public async Task<List<PoolReportDto>> GetPoolAsync(string organizationCity)
+    // Birim hesabı yalnızca kendisine yönlendirilen (geri çekilmemiş) ihbarları görür; kurum hesabı ildeki hepsini
+    private async Task<List<Report>> OnlyDepartmentsAsync(List<Report> roots, DepartmentScope? department)
+    {
+        if (department == null || roots.Count == 0)
+        {
+            return roots;
+        }
+
+        var candidates = await _routingClient.GetCandidatesAsync(roots.Select(report => report.Id).ToList());
+
+        return roots
+            .Where(report => candidates.GetValueOrDefault(report.Id, RouteCandidates.None)
+                .IsVisibleFor(department.OrganizationId, department.DepartmentId))
+            .ToList();
+    }
+
+    public async Task<List<PoolReportDto>> GetPoolAsync(string organizationCity, DepartmentScope? department = null)
     {
         var city = PlaceName.Normalize(organizationCity);
-        var roots = (await _reportRepository.GetRootsWithCityAsync())
+        var roots = await OnlyDepartmentsAsync((await _reportRepository.GetRootsWithCityAsync())
             .Where(report => PlaceName.Normalize(report.City) == city)
-            .ToList();
+            .ToList(), department);
         var rootIds = roots.Select(report => report.Id).ToList();
         var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
         var reporterCounts = await _reportRepository.CountReportersAsync(rootIds);
@@ -544,12 +560,12 @@ public class ReportService : IReportService
     // Kurumun ilinde bir insanın bakması gereken ihbarlar: yönlendirilemeyen, herkesin reddettiği, ek bilgi bekleyen ya da
     // yanıtı gelen, uzun süredir üstlenilmeyen, yakınında benzeri olan. Yönlendirme durumu bilinmeden kuyruk kurulamaz;
     // RoutingService kapalıysa HttpRequestException yukarı çıkar (503)
-    public async Task<List<ReviewQueueItemDto>> GetReviewQueueAsync(string organizationCity)
+    public async Task<List<ReviewQueueItemDto>> GetReviewQueueAsync(string organizationCity, DepartmentScope? department = null)
     {
         var city = PlaceName.Normalize(organizationCity);
-        var roots = (await _reportRepository.GetRootsWithCityAsync())
+        var roots = await OnlyDepartmentsAsync((await _reportRepository.GetRootsWithCityAsync())
             .Where(report => report.Status != ReportStatus.Resolved && PlaceName.Normalize(report.City) == city)
-            .ToList();
+            .ToList(), department);
         var rootIds = roots.Select(report => report.Id).ToList();
         var routings = await _routingClient.GetSummariesAsync(rootIds);
         var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);

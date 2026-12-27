@@ -64,7 +64,7 @@ public class RoutingApiFactory : WebApplicationFactory<Program>
         return client;
     }
 
-    public HttpClient UserClient(string role, Guid? institutionId)
+    public HttpClient UserClient(string role, Guid? institutionId, Guid? departmentId = null)
     {
         var claims = new List<Claim>
         {
@@ -75,6 +75,11 @@ public class RoutingApiFactory : WebApplicationFactory<Program>
         if (institutionId != null)
         {
             claims.Add(new Claim("institutionId", institutionId.Value.ToString()));
+        }
+
+        if (departmentId != null)
+        {
+            claims.Add(new Claim("departmentId", departmentId.Value.ToString()));
         }
 
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor

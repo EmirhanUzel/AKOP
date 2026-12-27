@@ -27,4 +27,15 @@ public class OrganizationClient : IOrganizationClient
 
         return await response.Content.ReadFromJsonAsync<OrganizationInfo>();
     }
+
+    public async Task<List<DepartmentInfo>> GetOwnDepartmentsAsync(string authorizationHeader)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/Organizations/me/departments");
+        request.Headers.TryAddWithoutValidation("Authorization", authorizationHeader);
+
+        using var response = await _httpClient.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<List<DepartmentInfo>>() ?? new List<DepartmentInfo>();
+    }
 }

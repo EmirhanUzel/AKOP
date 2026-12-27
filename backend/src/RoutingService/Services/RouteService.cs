@@ -76,6 +76,68 @@ public class RouteService : IRouteService
         return ToSummary(dto.ReportId, candidates);
     }
 
+    // Karar A: hiçbir birime yönlendirilemeyen (ya da kurumun aday olmadığı) ihbarı kurum bir birimine atar.
+    // Kurumun adayı varsa birimi değişir ve yeniden "Değerlendiriliyor" olur; yoksa yeni aday açılır.
+    // Başka kurum üstlendiyse 409. Birimin kuruma ait olduğunu ReportService doğrulayıp gönderir
+    public async Task<RouteSummaryDto> AssignAsync(Guid reportId, AssignRouteDto dto)
+    {
+        var candidates = await _candidateRepository.GetByReportIdForUpdateAsync(reportId);
+        var accepted = candidates.FirstOrDefault(candidate => candidate.Status == CandidateStatus.Accepted);
+
+        if (accepted != null)
+        {
+            throw new InvalidOperationException($"Bu ihbarı {accepted.OrganizationName} üstlendi.");
+        }
+
+        var candidate = candidates.FirstOrDefault(item => item.OrganizationId == dto.OrganizationId);
+        string note;
+
+        if (candidate == null)
+        {
+            candidate = new ReportCandidate
+            {
+                ReportId = reportId,
+                OrganizationId = dto.OrganizationId,
+                OrganizationName = dto.OrganizationName,
+                DepartmentId = dto.DepartmentId,
+                DepartmentName = dto.DepartmentName
+            };
+            _candidateRepository.AddCandidate(candidate);
+            note = $"→ {dto.DepartmentName}";
+        }
+        else
+        {
+            if (candidate.Status == CandidateStatus.Proposed && candidate.DepartmentId == dto.DepartmentId)
+            {
+                throw new ArgumentException("İhbar zaten bu birimde.");
+            }
+
+            note = $"{candidate.DepartmentName} ({candidate.Status}) → {dto.DepartmentName}";
+            candidate.DepartmentId = dto.DepartmentId;
+            candidate.DepartmentName = dto.DepartmentName;
+            candidate.Status = CandidateStatus.Proposed;
+        }
+
+        _candidateRepository.AddDecision(new RoutingDecision
+        {
+            CandidateId = candidate.Id,
+            Decision = DecisionType.Assigned,
+            Note = note.Length > 300 ? note[..300] : note,
+            DecidedByUserId = dto.ByUserId
+        });
+
+        try
+        {
+            await _candidateRepository.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            throw new InvalidOperationException("İhbar aynı anda değişti; yeniden deneyin.");
+        }
+
+        return ToSummary(reportId, await _candidateRepository.GetByReportIdsAsync(new[] { reportId }));
+    }
+
     public async Task<List<RouteSummaryDto>> GetSummariesAsync(IReadOnlyCollection<Guid> reportIds)
     {
         var candidates = await _candidateRepository.GetByReportIdsAsync(reportIds);
@@ -220,6 +282,8 @@ public class RouteService : IRouteService
                 .Where(candidate => candidate.Status != CandidateStatus.Withdrawn)
                 .Select(candidate => new RouteOrganizationDto
                 {
+                    OrganizationId = candidate.OrganizationId,
+                    DepartmentId = candidate.DepartmentId,
                     Name = candidate.OrganizationName,
                     DepartmentName = candidate.DepartmentName,
                     Status = candidate.Status.ToString()
@@ -230,7 +294,10 @@ public class RouteService : IRouteService
                 ?.OrganizationName,
             AcceptedByOrganizationId = candidates
                 .FirstOrDefault(candidate => candidate.Status == CandidateStatus.Accepted)
-                ?.OrganizationId
+                ?.OrganizationId,
+            AcceptedByDepartmentId = candidates
+                .FirstOrDefault(candidate => candidate.Status == CandidateStatus.Accepted)
+                ?.DepartmentId
         };
     }
 }

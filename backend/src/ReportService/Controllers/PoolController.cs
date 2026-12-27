@@ -33,7 +33,14 @@ public class PoolController : ControllerBase
             return error!;
         }
 
-        return Ok(await _reportService.GetPoolAsync(reviewer.City));
+        try
+        {
+            return Ok(await _reportService.GetPoolAsync(reviewer.City, Scope(reviewer)));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Yönlendirme servisine ulaşılamadı; birimin ihbarları süzülemedi.");
+        }
     }
 
     // İnceleme kuyruğu: havuzdaki ihbarlardan bir insanın bakması gerekenler, nedenleriyle
@@ -49,13 +56,16 @@ public class PoolController : ControllerBase
 
         try
         {
-            return Ok(await _reportService.GetReviewQueueAsync(reviewer.City));
+            return Ok(await _reportService.GetReviewQueueAsync(reviewer.City, Scope(reviewer)));
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Yönlendirme servisine ulaşılamadı; kuyruk oluşturulamadı.");
         }
     }
+
+    private static DepartmentScope? Scope(Reviewer reviewer) =>
+        reviewer.DepartmentId == null ? null : new DepartmentScope(reviewer.OrganizationId, reviewer.DepartmentId.Value);
 
     [HttpGet("{reportId:guid}/images/{imageId:guid}")]
     public async Task<IActionResult> GetImage(Guid reportId, Guid imageId)

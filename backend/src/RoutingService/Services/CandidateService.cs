@@ -28,9 +28,11 @@ public class CandidateService : ICandidateService
         _logger = logger;
     }
 
-    public async Task<List<CandidateResponseDto>> GetMineAsync(Guid organizationId)
+    public async Task<List<CandidateResponseDto>> GetMineAsync(Guid organizationId, Guid? departmentId = null)
     {
-        var candidates = await _candidateRepository.GetByOrganizationIdAsync(organizationId);
+        var candidates = (await _candidateRepository.GetByOrganizationIdAsync(organizationId))
+            .Where(candidate => departmentId == null || candidate.DepartmentId == departmentId)
+            .ToList();
 
         // Başka kurum üstlendiyse adı: "X üstlendi"
         var reportIds = candidates.Select(candidate => candidate.ReportId).Distinct().ToList();
@@ -44,9 +46,9 @@ public class CandidateService : ICandidateService
     }
 
     // Üstlenince diğer adaylar kapanır. Başkası üstlendiyse 409; aynı anda iki istek gelirse kısmi unique index ikincisini düşürür
-    public async Task<CandidateResponseDto> AcceptAsync(Guid candidateId, Guid organizationId, string userId)
+    public async Task<CandidateResponseDto> AcceptAsync(Guid candidateId, Guid organizationId, Guid departmentId, string userId)
     {
-        var candidate = await GetOwnAsync(candidateId, organizationId);
+        var candidate = await GetOwnAsync(candidateId, organizationId, departmentId);
 
         EnsureProposed(candidate);
 
@@ -94,7 +96,7 @@ public class CandidateService : ICandidateService
         return MapToResponse(candidate, candidate.OrganizationName);
     }
 
-    public async Task<CandidateResponseDto> RejectAsync(Guid candidateId, Guid organizationId, string userId, string reason)
+    public async Task<CandidateResponseDto> RejectAsync(Guid candidateId, Guid organizationId, Guid departmentId, string userId, string reason)
     {
         var trimmedReason = reason.Trim();
 
@@ -103,7 +105,7 @@ public class CandidateService : ICandidateService
             throw new ArgumentException($"Ret gerekçesi en az {MinRejectReasonLength} karakter olmalıdır.");
         }
 
-        var candidate = await GetOwnAsync(candidateId, organizationId);
+        var candidate = await GetOwnAsync(candidateId, organizationId, departmentId);
 
         EnsureProposed(candidate);
 
@@ -185,11 +187,13 @@ public class CandidateService : ICandidateService
         return MapToResponse(candidate, candidate.Status == CandidateStatus.Accepted ? candidate.OrganizationName : null);
     }
 
-    private async Task<ReportCandidate> GetOwnAsync(Guid candidateId, Guid organizationId)
+    // Birim hesabı yalnızca kendi birimindeki adayı görür; başka birimin adayı da "bulunamadı" sayılır
+    private async Task<ReportCandidate> GetOwnAsync(Guid candidateId, Guid organizationId, Guid? departmentId = null)
     {
         var candidate = await _candidateRepository.GetForUpdateAsync(candidateId);
 
-        if (candidate == null || candidate.OrganizationId != organizationId)
+        if (candidate == null || candidate.OrganizationId != organizationId
+            || (departmentId != null && candidate.DepartmentId != departmentId))
         {
             throw new KeyNotFoundException("Aday bulunamadı.");
         }

@@ -8,4 +8,5 @@ public interface IRouteService
     Task<List<RouteSummaryDto>> GetSummariesAsync(IReadOnlyCollection<Guid> reportIds);
     Task<RouteSummaryDto> WithdrawAsync(Guid reportId);
     Task<RouteSummaryDto> RerouteAsync(Guid reportId, RerouteDto dto);
+    Task<RouteSummaryDto> AssignAsync(Guid reportId, AssignRouteDto dto);
 }
