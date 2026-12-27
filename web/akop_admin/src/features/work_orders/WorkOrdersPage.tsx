@@ -209,7 +209,7 @@ function WorkActions({ order: o, token, onChanged }: { order: WorkOrder; token: 
           </div>
         </div>
       ) : (
-        <div className="org-actions">
+        <div className="org-actions work-moves">
           {available.map((s) => (
             <button
               key={s}

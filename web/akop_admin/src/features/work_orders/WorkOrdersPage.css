@@ -91,3 +91,8 @@
 .work-history p {
   margin: 4px 0 0;
 }
+
+/* Dört beş düğme dar panelde taşmasın */
+.work-moves {
+  flex-wrap: wrap;
+}
