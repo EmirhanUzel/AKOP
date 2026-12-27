@@ -183,7 +183,7 @@ python3 backend/scripts/seed_demo.py
 | `POST /api/Reports/{id}/reroute` | OrgManager | Yönlendirilemeyen ihbarı yeniden yönlendir (ret kararları kalır) |
 | `POST /api/Reports/{id}/category` | OrgManager | Kategori düzelt `{ categoryCode, subcategoryCode? }`; grup birlikte değişir, ihbar yeniden yönlendirilir. Üstlenildiyse 409 |
 | `POST /api/Candidates/{id}/department` | OrgManager | İhbarı kurum içinde başka birime aktar `{ departmentId }` (üstlendikten sonra da) |
-| `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar |
+| `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar; birim `departmentId` ve `departmentName` ile |
 | `POST /api/Candidates/{id}/accept` | OrgManager | Üstlen. Başkası üstlendiyse 409 |
 | `POST /api/Candidates/{id}/reject` | OrgManager | Reddet. Gerekçe en az 10 karakter |
 | `GET /api/Organizations/me/departments` | ikisi | Kurumun birimleri |

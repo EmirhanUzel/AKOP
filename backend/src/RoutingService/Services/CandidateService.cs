@@ -198,6 +198,7 @@ public class CandidateService : ICandidateService
         {
             Id = candidate.Id,
             ReportId = candidate.ReportId,
+            DepartmentId = candidate.DepartmentId,
             DepartmentName = candidate.DepartmentName,
             Status = candidate.Status.ToString(),
             ProposedAt = candidate.ProposedAt,
