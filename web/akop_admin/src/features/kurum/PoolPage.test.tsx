@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../core/api/http'
 import { POOL_SAMPLE } from '../../test/poolSample'
 import PoolPage from './PoolPage'
-import { acceptCandidate, decisionError, mergePool, relativeTime, sortByPriority, type Candidate, type PoolItem } from './pool'
+import { changeDepartment } from './review'
+import { acceptCandidate, decisionError, fetchPool, mergePool, relativeTime, sortByPriority, type Candidate, type PoolItem } from './pool'
 
 // Ekran testleri örnek havuzla çalışır; Üstlen testte 409 döndürülebilsin diye vi.fn
 vi.mock('./pool', async (importOriginal) => {
@@ -19,8 +20,15 @@ vi.mock('./pool', async (importOriginal) => {
 // İnceleme işlemleri ReviewPage.test.tsx'te; burada istek atılmaz
 vi.mock('./review', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./review')>()),
-  fetchReviewTools: vi.fn(async () => ({ infoRequests: [], categories: [], departments: [] })),
+  fetchReviewTools: vi.fn(async () => ({
+    infoRequests: [],
+    categories: [{ code: 'WASTE', name: 'Çöp ve temizlik', subcategories: [] }],
+    departments: [{ id: 'd1', name: 'Fen İşleri Müdürlüğü', categoryCodes: [] }, { id: 'd2', name: 'Temizlik İşleri Müdürlüğü', categoryCodes: [] }],
+  })),
+  changeDepartment: vi.fn(async () => {}),
 }))
+
+const UNIT = 'Fen İşleri Müdürlüğü'
 
 const items = () => within(screen.getByRole('list')).getAllByRole('button').map((b) => b.querySelector('.pool-item-title')!.textContent)
 
@@ -99,8 +107,37 @@ describe('ihbar havuzu', () => {
     expect(detail.textContent).toContain('Yönlendirilen birimFen İşleri Müdürlüğü')
   })
 
-  it('Üstlen ihbarı devam edene çevirir', async () => {
+  it('kurum görünümünde Üstlen, Reddet ve düzeltme yok; ihbar birime yönlendirilir', async () => {
     render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
+    const select = await screen.findByLabelText('Yeni birim')
+    expect(screen.queryByRole('button', { name: 'Üstlen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reddet…' })).toBeNull()
+    expect(screen.queryByText('Kategoriyi değiştir')).toBeNull()
+    expect(screen.queryByText('Vatandaştan ek bilgi iste')).toBeNull()
+
+    fireEvent.change(select, { target: { value: 'd2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Yönlendir' }))
+    expect(await screen.findByText('İhbar Temizlik İşleri Müdürlüğü birimine aktarıldı.')).toBeTruthy()
+    expect(changeDepartment).toHaveBeenCalledWith('t', 'c-101', 'd2')
+  })
+
+  it('birim yalnızca kendi ihbarlarını görür', async () => {
+    render(<PoolPage token="t" unit={UNIT} />)
+    await screen.findByText('Okul önünde derin çukur')
+    expect(items()).toEqual(POOL_SAMPLE.filter((r) => r.relevant && r.candidate?.departmentName === UNIT).map((r) => r.title))
+  })
+
+  it('bağlı ihbarların listesi gelmese de sayısı ve silinmediği yazar', async () => {
+    const base = POOL_SAMPLE.find((r) => r.id === 'r-101')!
+    vi.mocked(fetchPool).mockResolvedValueOnce([{ ...base, similarReports: [] }])
+    render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
+    expect(screen.getByText(/Bu ihbara 2 ihbar daha bağlı/)).toBeTruthy()
+  })
+
+  it('Üstlen ihbarı devam edene çevirir', async () => {
+    render(<PoolPage token="t" unit={UNIT} />)
     fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }))
     expect((await screen.findByRole('status')).textContent).toBe('Kurumunuz bu ihbarı üstlendi.')
@@ -108,7 +145,7 @@ describe('ihbar havuzu', () => {
   })
 
   it('ret gerekçesi en az 10 karakter olmadan gönderilemez', async () => {
-    render(<PoolPage token="t" />)
+    render(<PoolPage token="t" unit={UNIT} />)
     fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Reddet…' }))
     const send = screen.getByRole('button', { name: 'Reddet' }) as HTMLButtonElement
@@ -125,7 +162,7 @@ describe('ihbar havuzu', () => {
 
   it('başka kurum önce üstlendiyse (409) uyarı gösterir', async () => {
     vi.mocked(acceptCandidate).mockRejectedValueOnce(new ApiError(409, 'Bu ihbarı başka bir kurum üstlendi.'))
-    render(<PoolPage token="t" />)
+    render(<PoolPage token="t" unit={UNIT} />)
     fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }))
     expect((await screen.findByRole('alert')).textContent).toBe('Bu ihbarı başka bir kurum üstlendi.')

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 
 namespace IdentityService.Clients;
 
@@ -33,6 +34,32 @@ public class OrganizationClient : IOrganizationClient
             cancellationToken
         );
     }
+
+    public async Task<bool> OwnDepartmentExistsAsync(
+        Guid departmentId,
+        string authorizationHeader,
+        CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/organizations/me/departments");
+        request.Headers.TryAddWithoutValidation(
+            "Authorization",
+            authorizationHeader
+        );
+
+        using var response = await _httpClient.SendAsync(
+            request,
+            cancellationToken
+        );
+
+        response.EnsureSuccessStatusCode();
+
+        var departments = await response.Content.ReadFromJsonAsync<List<DepartmentItem>>(cancellationToken)
+            ?? new List<DepartmentItem>();
+
+        return departments.Any(department => department.Id == departmentId);
+    }
+
+    private record DepartmentItem(Guid Id);
 
     private async Task<bool> SendExistsRequestAsync(
         string requestUri,

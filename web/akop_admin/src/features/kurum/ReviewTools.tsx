@@ -17,10 +17,10 @@ import {
 import { useAction } from './useAction'
 import './ReviewPage.css'
 
-type Props = { report: PoolReport; token: string; onReviewed: (message: string) => void }
+type Props = { report: PoolReport; token: string; oversight?: boolean; onReviewed: (message: string) => void }
 
-/** İhbar ayrıntısındaki inceleme işlemleri: ek bilgi talebi, kategori ve birim değiştirme. */
-export default function ReviewTools({ report: r, token, onReviewed }: Props) {
+/** İhbar ayrıntısındaki inceleme işlemleri: ek bilgi talebi, kategori ve birim değiştirme. [oversight] ise yalnızca birime yönlendirme. */
+export default function ReviewTools({ report: r, token, oversight = false, onReviewed }: Props) {
   const { data, error, refetch, setData } = useLive(['review-tools', r.id], () => fetchReviewTools(token, r.id))
 
   if (!data) return error && <LoadError message="İnceleme işlemleri yüklenemedi." onRetry={refetch} />
@@ -31,6 +31,29 @@ export default function ReviewTools({ report: r, token, onReviewed }: Props) {
 
   const awaiting = infoRequests.some((i) => i.status === 'Open')
   const ownCandidate = r.candidate && (r.candidate.status === 'Proposed' || r.candidate.status === 'Accepted') ? r.candidate : null
+
+  const departmentForm = ownCandidate && departments.some((d) => d.name !== ownCandidate.departmentName) && (
+    <DepartmentForm
+      key={ownCandidate.departmentName}
+      candidate={ownCandidate}
+      departments={departments}
+      submitLabel={oversight ? 'Yönlendir' : 'Birimi kaydet'}
+      onSave={async (department) => {
+        await changeDepartment(token, ownCandidate.id, department.id)
+        onReviewed(`İhbar ${department.name} birimine aktarıldı.`)
+      }}
+    />
+  )
+
+  if (oversight) {
+    return (
+      <div className="review-tools review-route">
+        {open && departmentForm && <h3>Birime yönlendir</h3>}
+        {open && departmentForm}
+        {infoRequests.length > 0 && <InfoHistory items={infoRequests} token={token} />}
+      </div>
+    )
+  }
 
   return (
     <div className="review-tools">
@@ -65,18 +88,10 @@ export default function ReviewTools({ report: r, token, onReviewed }: Props) {
               />
             </details>
           )}
-          {ownCandidate && departments.some((d) => d.name !== ownCandidate.departmentName) && (
+          {departmentForm && (
             <details>
               <summary>Birimi değiştir</summary>
-              <DepartmentForm
-                key={ownCandidate.departmentName}
-                candidate={ownCandidate}
-                departments={departments}
-                onSave={async (department) => {
-                  await changeDepartment(token, ownCandidate.id, department.id)
-                  onReviewed(`İhbar ${department.name} birimine aktarıldı.`)
-                }}
-              />
+              {departmentForm}
             </details>
           )}
         </>
@@ -202,10 +217,12 @@ function CategoryForm({
 function DepartmentForm({
   candidate,
   departments,
+  submitLabel,
   onSave,
 }: {
   candidate: Candidate
   departments: Department[]
+  submitLabel: string
   onSave: (department: Department) => Promise<void>
 }) {
   const [id, setId] = useState('')
@@ -226,7 +243,7 @@ function DepartmentForm({
       </select>
       <span className="org-note">Şu anki birim: {candidate.departmentName}</span>
       <button type="button" className="org-primary" disabled={busy || !department} onClick={() => run(() => onSave(department!))}>
-        {busy ? 'Kaydediliyor…' : 'Birimi kaydet'}
+        {busy ? 'Kaydediliyor…' : submitLabel}
       </button>
     </div>
   )

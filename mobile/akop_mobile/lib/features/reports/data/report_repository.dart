@@ -16,7 +16,7 @@ abstract interface class ReportRepository {
   /// Giriş yapan vatandaşın ihbarları, yeniden eskiye.
   Future<List<Report>> myReports();
 
-  /// Tek ihbarın güncel hâli (öncelik ve kurum yönlendirme durumu dahil).
+  /// Tek ihbarın güncel hâli (kurum yönlendirme durumu dahil).
   Future<Report> byId(String id);
 
   /// İhbarı fotoğraflarıyla tek istekte oluşturur: ya hep birlikte oluşur ya hiç.
@@ -59,7 +59,6 @@ class FakeReportRepository implements ReportRepository {
         categoryCode: 'SIDEWALK',
         city: 'Ankara',
         district: 'Çankaya',
-        priority: const ReportPriority(level: PriorityLevel.high, label: 'Yüksek', reasons: ['Yaya yolunu engelliyor', 'Büyük hasar']),
         routing: const ReportRouting(
           state: RoutingState.accepted,
           organizations: [RoutedOrganization(name: 'Çankaya Belediyesi', departmentName: 'Fen İşleri Müdürlüğü', status: 'Accepted')],
@@ -76,7 +75,6 @@ class FakeReportRepository implements ReportRepository {
         city: 'Ankara',
         district: 'Çankaya',
         reportCount: 3,
-        priority: const ReportPriority(level: PriorityLevel.high, label: 'Yüksek', reasons: ['Trafiği engelliyor', 'Büyük hasar', '3 kişi bildirdi']),
         routing: const ReportRouting(state: RoutingState.proposed, organizations: [
           cankaya,
           RoutedOrganization(name: 'Ankara Büyükşehir Belediyesi', departmentName: 'Yol Bakım Dairesi', status: 'Rejected'),
@@ -89,7 +87,6 @@ class FakeReportRepository implements ReportRepository {
         createdAt: now.subtract(const Duration(hours: 5)),
         locationText: '39.91000, 32.85000',
         categoryCode: 'LIGHTING',
-        priority: const ReportPriority(level: PriorityLevel.medium, label: 'Orta', reasons: ['Oyun alanını etkiliyor']),
         routing: const ReportRouting(state: RoutingState.unrouted),
       ),
       Report(
@@ -101,7 +98,6 @@ class FakeReportRepository implements ReportRepository {
         categoryCode: 'WASTE',
         city: 'Ankara',
         district: 'Keçiören',
-        priority: const ReportPriority(level: PriorityLevel.low, label: 'Düşük', reasons: ['Kötü koku var']),
         routing: const ReportRouting(state: RoutingState.rejected, organizations: [
           RoutedOrganization(name: 'Keçiören Belediyesi', departmentName: 'Temizlik İşleri', status: 'Rejected'),
         ]),
@@ -115,7 +111,6 @@ class FakeReportRepository implements ReportRepository {
         categoryCode: 'WATER_LEAK',
         city: 'Ankara',
         district: 'Çankaya',
-        priority: const ReportPriority(level: PriorityLevel.critical, label: 'Acil', reasons: ['Güvenlik riski', 'Su akmaya devam ediyor']),
         routing: const ReportRouting(
           state: RoutingState.accepted,
           organizations: [RoutedOrganization(name: 'ASKİ', departmentName: 'Şebeke', status: 'Accepted')],
@@ -133,7 +128,6 @@ class FakeReportRepository implements ReportRepository {
         district: 'Çankaya',
         reportCount: 3,
         duplicateOfReportId: 'ornek-2',
-        priority: const ReportPriority(level: PriorityLevel.high, label: 'Yüksek', reasons: ['Trafiği engelliyor', 'Büyük hasar', '3 kişi bildirdi']),
         routing: const ReportRouting(state: RoutingState.proposed, organizations: [cankaya]),
       ),
       Report(

@@ -23,7 +23,8 @@ public class ReportResponseDto
     // Göreli adresler; istemci kendi ReportService adresinin önüne ekler
     public List<string> ImageUrls { get; set; } = new();
 
-    // Bu sorunu bildiren toplam kişi, kullanıcı dahil; ana ihbarda ve ona bağlı ihbarlarda aynı sayı
+    // Bu sorunu bildiren farklı kişi sayısı, kullanıcı dahil; ana ihbarda ve ona bağlı ihbarlarda aynı sayı.
+    // Aynı kişinin birden fazla ihbarı bir kişi sayılır
     public int ReportCount { get; set; } = 1;
 
     // Bu ihbar başka bir ihbara bağlıysa ana ihbarın kimliği; süreç ana ihbar üzerinden ilerler
@@ -31,9 +32,6 @@ public class ReportResponseDto
 
     // Yalnızca oluşturma yanıtında: ihbar mevcut bir ihbara bağlandıysa o ihbar
     public DuplicateOfDto? DuplicateOf { get; set; }
-
-    // Bağlı ihbarda ana ihbarın önceliği; durumla aynı mantık
-    public PriorityDto? Priority { get; set; }
 
     // Hangi kuruma yönlendirildi, üstlenen var mı. Bağlı ihbarda ana ihbarınki; RoutingService'e ulaşılamazsa null
     public RoutingDto? Routing { get; set; }

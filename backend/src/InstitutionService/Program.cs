@@ -55,6 +55,16 @@ builder.Services.AddScoped<
     DepartmentService
 >();
 
+builder.Services.AddScoped<
+    IMapNoteRepository,
+    MapNoteRepository
+>();
+
+builder.Services.AddScoped<
+    IMapNoteService,
+    MapNoteService
+>();
+
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT anahtarı bulunamadı.");
 

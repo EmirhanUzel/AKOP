@@ -57,6 +57,49 @@ namespace InstitutionService.Migrations
                     b.ToTable("Departments");
                 });
 
+            modelBuilder.Entity("InstitutionService.Models.MapNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.ToTable("MapNotes");
+                });
+
             modelBuilder.Entity("InstitutionService.Models.Organization", b =>
                 {
                     b.Property<Guid>("Id")
@@ -129,6 +172,17 @@ namespace InstitutionService.Migrations
                 });
 
             modelBuilder.Entity("InstitutionService.Models.Department", b =>
+                {
+                    b.HasOne("InstitutionService.Models.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("InstitutionService.Models.MapNote", b =>
                 {
                     b.HasOne("InstitutionService.Models.Organization", "Organization")
                         .WithMany()

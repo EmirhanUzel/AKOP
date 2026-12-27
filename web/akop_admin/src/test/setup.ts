@@ -13,7 +13,12 @@ class VisibleObserver {
   }
   disconnect() {}
 }
-Object.assign(globalThis, { IntersectionObserver: VisibleObserver })
+// jsdom'da yok; testte öğelerin boyu değişmez
+class IdleResizeObserver {
+  observe() {}
+  disconnect() {}
+}
+Object.assign(globalThis, { IntersectionObserver: VisibleObserver, ResizeObserver: IdleResizeObserver })
 
 afterEach(() => {
   cleanup()

@@ -14,12 +14,14 @@ public interface IReportRepository
     Task<Report?> GetByIdAsync(Guid reportId);
     Task<int> CountLinkedAsync(Guid rootReportId);
     Task<Dictionary<Guid, int>> CountLinkedAsync(IReadOnlyCollection<Guid> rootReportIds);
+    Task<Dictionary<Guid, int>> CountReportersAsync(IReadOnlyCollection<Guid> rootReportIds);
     Task<Dictionary<Guid, Report>> GetByIdsAsync(IReadOnlyCollection<Guid> reportIds);
     Task<List<float[]>> GetGroupEmbeddingsAsync(Guid rootReportId);
     Task<List<Report>> GetRootsWithCityAsync();
     Task<bool> MarkInProgressAsync(Guid reportId);
     Task<Report?> GetForUpdateAsync(Guid reportId);
     Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId);
+    Task<List<Report>> GetLinkedWithImagesAsync(IReadOnlyCollection<Guid> rootReportIds);
     void AddLinkEvent(ReportLinkEvent linkEvent);
     void AddCategoryChange(ReportCategoryChange change);
     void AddInfoRequest(ReportInfoRequest infoRequest);
