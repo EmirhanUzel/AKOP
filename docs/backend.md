@@ -182,7 +182,7 @@ python3 backend/scripts/seed_demo.py
 | `GET /api/Reports/review-queue` | ikisi | İnceleme kuyruğu: havuzdan bakılması gerekenler, `reasons`, `routing`, `latestInfoRequest`, `possibleDuplicates` ile |
 | `POST /api/Reports/{id}/reroute` | OrgManager | Yönlendirilemeyen ihbarı yeniden yönlendir (ret kararları kalır) |
 | `POST /api/Reports/{id}/category` | OrgManager | Kategori düzelt `{ categoryCode, subcategoryCode? }`; grup birlikte değişir, ihbar yeniden yönlendirilir. Üstlenildiyse 409 |
-| `POST /api/Candidates/{id}/department` | OrgManager | İhbarı kurum içinde başka birime aktar `{ departmentId }` (üstlendikten sonra da) |
+| `POST /api/Candidates/{id}/department` | OrgManager | İhbarı kurum içinde başka birime aktar `{ departmentId }` (üstlendikten sonra da). Reddedilmiş aday yeniden "Değerlendiriliyor" olur; başka kurum üstlendiyse 409 |
 | `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar |
 | `POST /api/Candidates/{id}/accept` | OrgManager | Üstlen. Başkası üstlendiyse 409 |
 | `POST /api/Candidates/{id}/reject` | OrgManager | Reddet. Gerekçe en az 10 karakter |

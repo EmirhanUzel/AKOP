@@ -565,6 +565,38 @@ public class RoutingApiTests : IDisposable
     }
 
     [Fact]
+    public async Task ChangeDepartment_AfterReject_ReopensForNewDepartment()
+    {
+        await Route(Guid.NewGuid());
+        var candidate = (await Mine(Cankaya)).Single();
+        await Reject(Cankaya, candidate.Id, "Bu iş Fen İşleri'nin değil, temizlik işi.");
+        _factory.Institution.Departments = new() { new DepartmentInfo(CankayaTemizlik, "Temizlik İşleri Müdürlüğü") };
+
+        var response = await ChangeDepartment(Cankaya, candidate.Id, CankayaTemizlik);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var reopened = (await Mine(Cankaya)).Single();
+        Assert.Equal("Proposed", reopened.Status);
+        Assert.Equal("Temizlik İşleri Müdürlüğü", reopened.DepartmentName);
+        Assert.Equal(HttpStatusCode.OK, (await Accept(Cankaya, candidate.Id)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangeDepartment_AfterReject_OtherOrganizationAccepted_Is409()
+    {
+        await Route(Guid.NewGuid());
+        var candidate = (await Mine(Cankaya)).Single();
+        await Reject(Cankaya, candidate.Id, "Bu iş Fen İşleri'nin değil, temizlik işi.");
+        await Accept(Buyuksehir, (await Mine(Buyuksehir)).Single().Id);
+        _factory.Institution.Departments = new() { new DepartmentInfo(CankayaTemizlik, "Temizlik İşleri Müdürlüğü") };
+
+        var response = await ChangeDepartment(Cankaya, candidate.Id, CankayaTemizlik);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Rejected", (await Mine(Cankaya)).Single().Status);
+    }
+
+    [Fact]
     public async Task ChangeDepartment_FieldStaff_Is403()
     {
         await Route(Guid.NewGuid());
