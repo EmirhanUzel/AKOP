@@ -123,7 +123,9 @@ public class CandidateService : ICandidateService
     }
 
     // Başka kurumun adayı da "bulunamadı" sayılır; varlığı sızmasın
-    // Kurum ihbarı kendi içinde başka bir birime aktarır. Üstlendikten sonra da yapılabilir; ihbarın durumu değişmez
+    // Kurum ihbarı kendi içinde başka bir birime aktarır. Üstlendikten sonra da yapılabilir; ihbarın durumu değişmez.
+    // Birimin reddi "bu birimin işi değil" sayılır: kurum ihbarı başka birime verince aday yeniden "Değerlendiriliyor" olur.
+    // Ret kaydı RoutingDecision'da kalır
     public async Task<CandidateResponseDto> ChangeDepartmentAsync(
         Guid candidateId,
         Guid organizationId,
@@ -132,10 +134,22 @@ public class CandidateService : ICandidateService
         string authorizationHeader)
     {
         var candidate = await GetOwnAsync(candidateId, organizationId);
+        var reopening = candidate.Status == CandidateStatus.Rejected;
 
-        if (candidate.Status is not (CandidateStatus.Proposed or CandidateStatus.Accepted))
+        if (candidate.Status is not (CandidateStatus.Proposed or CandidateStatus.Accepted) && !reopening)
         {
             EnsureProposed(candidate);
+        }
+
+        if (reopening)
+        {
+            var others = await _candidateRepository.GetOthersForUpdateAsync(candidate.ReportId, candidate.Id);
+            var otherAccepted = others.FirstOrDefault(other => other.Status == CandidateStatus.Accepted);
+
+            if (otherAccepted != null)
+            {
+                throw new InvalidOperationException($"Bu ihbarı {otherAccepted.OrganizationName} üstlendi.");
+            }
         }
 
         if (candidate.DepartmentId == departmentId)
@@ -152,12 +166,19 @@ public class CandidateService : ICandidateService
         {
             CandidateId = candidate.Id,
             Decision = DecisionType.DepartmentChanged,
-            Note = $"{candidate.DepartmentName} → {department.Name}",
+            Note = reopening
+                ? $"{candidate.DepartmentName} reddetti → {department.Name}"
+                : $"{candidate.DepartmentName} → {department.Name}",
             DecidedByUserId = userId
         });
 
         candidate.DepartmentId = department.Id;
         candidate.DepartmentName = department.Name;
+
+        if (reopening)
+        {
+            candidate.Status = CandidateStatus.Proposed;
+        }
 
         await _candidateRepository.SaveChangesAsync();
 
@@ -198,6 +219,7 @@ public class CandidateService : ICandidateService
         {
             Id = candidate.Id,
             ReportId = candidate.ReportId,
+            DepartmentId = candidate.DepartmentId,
             DepartmentName = candidate.DepartmentName,
             Status = candidate.Status.ToString(),
             ProposedAt = candidate.ProposedAt,

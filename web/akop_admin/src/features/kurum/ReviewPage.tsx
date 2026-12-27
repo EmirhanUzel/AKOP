@@ -18,6 +18,7 @@ import {
   type ReviewReport,
 } from './review'
 import ReviewToast from './ReviewToast'
+import { inUnit } from './units'
 import { useAction } from './useAction'
 import './ReviewPage.css'
 
@@ -25,9 +26,13 @@ type Notice = { message: string; undo?: () => void }
 
 const has = (r: ReviewReport, code: ReviewReasonCode) => r.reasons.some((x) => x.code === code)
 
-/** Manuel inceleme: sistemin tek başına sonuçlandıramadığı ihbarlar, nedenleri ve yapılabilecek işlemler. */
-export default function ReviewPage({ token, onSignOut }: { token: string; onSignOut?: () => void }) {
-  const { data: reports, error, refetch } = useLive(['review'], () => fetchReviewQueue(token), onSignOut)
+/**
+ * Manuel inceleme: sistemin tek başına sonuçlandıramadığı ihbarlar, nedenleri ve yapılabilecek işlemler.
+ * [unit] biriminin ihbarları ile hiçbir birimde olmayanlar görünür; ikincileri görmezsek yönlendirilemeyen ihbar sahipsiz kalır.
+ */
+export default function ReviewPage({ token, unit, onSignOut }: { token: string; unit: string; onSignOut?: () => void }) {
+  const { data: queue, error, refetch } = useLive(['review'], () => fetchReviewQueue(token), onSignOut)
+  const reports = queue?.filter((r) => !r.relevant || inUnit(r, unit))
   const reason = useUrlParam('neden')
   const selectedId = useUrlParam('ihbar')
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -179,7 +184,7 @@ function ReviewSummary({
       {r.possibleDuplicates.length > 0 && (
         <div className="pool-similar">
           <h3>Aynı sorun olabilir</h3>
-          <p className="org-note">Aynı sorunsa birleştirin: bu ihbar seçtiğiniz ihbara bağlanır, kurumlar tek kayıt görür.</p>
+          <p className="org-note">Aynı sorunsa birleştirin: bu ihbar seçtiğiniz ihbara bağlanır, kurumlar tek kayıt görür. Hiçbir ihbar silinmez, birleştirme geri alınabilir.</p>
           <ul>
             {r.possibleDuplicates.map((d) => (
               <li key={d.id}>

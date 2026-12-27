@@ -16,6 +16,8 @@ public class InstitutionDbContext : DbContext
 
     public DbSet<Department> Departments { get; set; } = null!;
 
+    public DbSet<MapNote> MapNotes { get; set; } = null!;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -101,6 +103,33 @@ public class InstitutionDbContext : DbContext
             entity.HasOne(department => department.Organization)
                 .WithMany()
                 .HasForeignKey(department => department.OrganizationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MapNote>(entity =>
+        {
+            entity.HasKey(note => note.Id);
+
+            entity.Property(note => note.Text)
+                .IsRequired()
+                .HasMaxLength(300);
+
+            entity.Property(note => note.CreatedByUserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            entity.Property(note => note.CreatedByName)
+                .IsRequired()
+                .HasMaxLength(256);
+
+            entity.Property(note => note.CreatedAt)
+                .IsRequired();
+
+            entity.HasIndex(note => note.OrganizationId);
+
+            entity.HasOne(note => note.Organization)
+                .WithMany()
+                .HasForeignKey(note => note.OrganizationId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

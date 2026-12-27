@@ -41,16 +41,29 @@ public class UserService
             FirstName = user.FirstName,
             LastName = user.LastName,
             Email = user.Email ?? "",
-            Role = role
+            Role = role,
+            InstitutionId = user.InstitutionId,
+            DepartmentId = user.DepartmentId
         };
         return profileDto;
 
     }
 
 
-    public async Task<IdentityResult> CreateInstitutionUserAsync(CreateInstitutionUserDto dto)
+    public async Task<IdentityResult> CreateInstitutionUserAsync(CreateInstitutionUserDto dto, Guid? departmentId = null)
     {
-        if (dto.Role != RoleNames.OrgManager && dto.Role != RoleNames.FieldStaff)
+        var isDepartmentAccount = dto.Role == RoleNames.DepartmentManager;
+
+        if (isDepartmentAccount != (departmentId.HasValue && departmentId != Guid.Empty))
+        {
+            return IdentityResult.Failed(new IdentityError
+            {
+                Code = "InvalidDepartment",
+                Description = "Birim hesabı için geçerli bir birim zorunludur; diğer hesaplara birim atanamaz."
+            });
+        }
+
+        if (dto.Role != RoleNames.OrgManager && dto.Role != RoleNames.FieldStaff && !isDepartmentAccount)
         {
             return IdentityResult.Failed(new IdentityError
             {
@@ -86,7 +99,8 @@ public class UserService
             LastName = dto.LastName.Trim(),
             Email = email,
             UserName = email,
-            InstitutionId = dto.InstitutionId
+            InstitutionId = dto.InstitutionId,
+            DepartmentId = departmentId
         };
 
         var result = await _userManager.CreateAsync(newUser, dto.Password);
@@ -122,6 +136,23 @@ public class UserService
         };
 
         return await CreateInstitutionUserAsync(institutionUserDto);
+    }
+
+
+    // Birimin kurumu InstitutionService'ten controller'da doğrulanır; burada yalnızca hesap açılır
+    public async Task<IdentityResult> CreateDepartmentManagerAsync(CreateDepartmentManagerDto dto, Guid institutionId)
+    {
+        var institutionUserDto = new CreateInstitutionUserDto
+        {
+            Email = dto.Email,
+            Password = dto.Password,
+            FirstName = dto.FirstName,
+            LastName = dto.LastName,
+            InstitutionId = institutionId,
+            Role = RoleNames.DepartmentManager
+        };
+
+        return await CreateInstitutionUserAsync(institutionUserDto, dto.DepartmentId);
     }
 
 

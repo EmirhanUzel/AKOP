@@ -16,4 +16,7 @@ public interface IRoutingClient
 
     // İhbar başına yönlendirme özeti, tek toplu istekte
     Task<Dictionary<Guid, RoutingDto>> GetSummariesAsync(IReadOnlyCollection<Guid> reportIds);
+
+    // İhbarı üstlenen kurumun kimliği; kimse üstlenmediyse null
+    Task<Guid?> GetAcceptedOrganizationIdAsync(Guid reportId);
 }

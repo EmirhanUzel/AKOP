@@ -10,6 +10,7 @@ public class RoutingApiTests : IDisposable
 {
     private static readonly Guid Cankaya = Guid.NewGuid();
     private static readonly Guid Buyuksehir = Guid.NewGuid();
+    private static readonly Guid CankayaFen = Guid.NewGuid();
 
     private readonly RoutingApiFactory _factory = new();
 
@@ -17,7 +18,7 @@ public class RoutingApiTests : IDisposable
     {
         _factory.Institution.Responsible = new()
         {
-            new ResponsibleOrganization(Cankaya, "Çankaya Belediyesi", Guid.NewGuid(), "Fen İşleri Müdürlüğü"),
+            new ResponsibleOrganization(Cankaya, "Çankaya Belediyesi", CankayaFen, "Fen İşleri Müdürlüğü"),
             new ResponsibleOrganization(Buyuksehir, "Ankara Büyükşehir Belediyesi", Guid.NewGuid(), "Yol Bakım Dairesi")
         };
     }
@@ -88,6 +89,7 @@ public class RoutingApiTests : IDisposable
         Assert.Equal(new[] { "Çankaya Belediyesi", "Ankara Büyükşehir Belediyesi" }, summary.Organizations.Select(o => o.Name));
         Assert.All(summary.Organizations, organization => Assert.Equal("Proposed", organization.Status));
         Assert.Null(summary.AcceptedBy);
+        Assert.Null(summary.AcceptedByOrganizationId);
     }
 
     [Fact]
@@ -156,6 +158,7 @@ public class RoutingApiTests : IDisposable
         var other = await Mine(Guid.NewGuid());
 
         Assert.Equal("Fen İşleri Müdürlüğü", Assert.Single(cankaya).DepartmentName);
+        Assert.Equal(CankayaFen, cankaya[0].DepartmentId);
         Assert.Equal(reportId, cankaya[0].ReportId);
         Assert.Empty(other);
     }
@@ -183,6 +186,7 @@ public class RoutingApiTests : IDisposable
         var summary = await Summary(reportId);
         Assert.Equal("Accepted", summary.State);
         Assert.Equal("Çankaya Belediyesi", summary.AcceptedBy);
+        Assert.Equal(Cankaya, summary.AcceptedByOrganizationId);
 
         var buyuksehir = (await Mine(Buyuksehir)).Single();
         Assert.Equal("Closed", buyuksehir.Status);
@@ -512,6 +516,7 @@ public class RoutingApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Temizlik İşleri Müdürlüğü", (await Mine(Cankaya)).Single().DepartmentName);
+        Assert.Equal(CankayaTemizlik, (await Mine(Cankaya)).Single().DepartmentId);
         Assert.Equal("Proposed", (await Mine(Cankaya)).Single().Status);
     }
 
@@ -562,6 +567,38 @@ public class RoutingApiTests : IDisposable
         var response = await ChangeDepartment(Buyuksehir, closed.Id, Guid.NewGuid());
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangeDepartment_AfterReject_ReopensForNewDepartment()
+    {
+        await Route(Guid.NewGuid());
+        var candidate = (await Mine(Cankaya)).Single();
+        await Reject(Cankaya, candidate.Id, "Bu iş Fen İşleri'nin değil, temizlik işi.");
+        _factory.Institution.Departments = new() { new DepartmentInfo(CankayaTemizlik, "Temizlik İşleri Müdürlüğü") };
+
+        var response = await ChangeDepartment(Cankaya, candidate.Id, CankayaTemizlik);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var reopened = (await Mine(Cankaya)).Single();
+        Assert.Equal("Proposed", reopened.Status);
+        Assert.Equal("Temizlik İşleri Müdürlüğü", reopened.DepartmentName);
+        Assert.Equal(HttpStatusCode.OK, (await Accept(Cankaya, candidate.Id)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangeDepartment_AfterReject_OtherOrganizationAccepted_Is409()
+    {
+        await Route(Guid.NewGuid());
+        var candidate = (await Mine(Cankaya)).Single();
+        await Reject(Cankaya, candidate.Id, "Bu iş Fen İşleri'nin değil, temizlik işi.");
+        await Accept(Buyuksehir, (await Mine(Buyuksehir)).Single().Id);
+        _factory.Institution.Departments = new() { new DepartmentInfo(CankayaTemizlik, "Temizlik İşleri Müdürlüğü") };
+
+        var response = await ChangeDepartment(Cankaya, candidate.Id, CankayaTemizlik);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Rejected", (await Mine(Cankaya)).Single().Status);
     }
 
     [Fact]

@@ -12,5 +12,10 @@ public class MeResponseDto
 
     public string Role {get; set;} = "";
 
+    // Kurum ve birim hesaplarında dolu; vatandaşta null
+    public Guid? InstitutionId { get; set; }
+
+    public Guid? DepartmentId { get; set; }
+
 
 }

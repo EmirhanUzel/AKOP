@@ -227,7 +227,10 @@ public class RouteService : IRouteService
                 .ToList(),
             AcceptedBy = candidates
                 .FirstOrDefault(candidate => candidate.Status == CandidateStatus.Accepted)
-                ?.OrganizationName
+                ?.OrganizationName,
+            AcceptedByOrganizationId = candidates
+                .FirstOrDefault(candidate => candidate.Status == CandidateStatus.Accepted)
+                ?.OrganizationId
         };
     }
 }

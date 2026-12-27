@@ -1,9 +1,12 @@
+import { useMemo } from 'react'
 import { useLive } from '../../core/api/useLive'
 import { openTab } from '../../core/urlParams'
 import LoadError from '../../shared/components/LoadError'
 import { fetchPool, relativeTime, type PoolReport } from './pool'
 import ReportItem from './ReportItem'
 import SummaryMap from './SummaryMap'
+import { awaitsDecision, inUnit } from './units'
+import UnitsSection from './UnitsSection'
 import './PoolPage.css'
 import './SummaryPage.css'
 
@@ -15,10 +18,9 @@ type Tile = {
   filter: Record<string, string>
   match: (r: PoolReport) => boolean
   /** Sayının altındaki açıklama; [list] kutunun ihbarlarıdır. */
-  hint: (list: PoolReport[]) => string
+  hint: (list: PoolReport[], unit?: string) => string
 }
 
-const awaitsDecision = (r: PoolReport) => r.status === 'Pending' && r.candidate?.status === 'Proposed'
 const oldest = (list: PoolReport[]) => list.reduce((a, b) => (a.createdAt < b.createdAt ? a : b)).createdAt
 
 /** Her kutu havuzu kendi süzgeciyle açar; sayı o listedeki ihbar sayısıdır. */
@@ -29,7 +31,7 @@ const TILES: Tile[] = [
     icon: 'M12 9v4M12 17h.01M10.3 4 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0Z',
     filter: { oncelik: 'Critical' },
     match: (r) => r.priority.level === 'Critical',
-    hint: (list) => `${list.filter((r) => r.relevant).length} tanesi kurumunuza yönlendirildi`,
+    hint: (list, unit) => (unit ? `${list.filter(awaitsDecision).length} tanesi kararınızı bekliyor` : `${list.filter((r) => r.relevant).length} tanesi kurumunuza yönlendirildi`),
   },
   {
     id: 'pending',
@@ -45,7 +47,7 @@ const TILES: Tile[] = [
     icon: 'M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4',
     filter: { durum: 'InProgress' },
     match: (r) => r.status === 'InProgress',
-    hint: (list) => `${list.filter((r) => r.candidate?.status === 'Accepted').length} tanesini siz üstlendiniz`,
+    hint: (list, unit) => `${list.filter((r) => r.candidate?.status === 'Accepted').length} tanesini ${unit ? 'biriminiz' : 'kurumunuz'} üstlendi`,
   },
   {
     id: 'relevant',
@@ -53,7 +55,7 @@ const TILES: Tile[] = [
     icon: 'M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2',
     filter: { ilgili: '1' },
     match: (r) => r.relevant,
-    hint: (list) => `${list.filter(awaitsDecision).length} tanesi kararınızı bekliyor`,
+    hint: (list) => `${list.filter(awaitsDecision).length} tanesi birim kararı bekliyor`,
   },
 ]
 
@@ -70,9 +72,15 @@ function countByCategory(reports: PoolReport[]) {
   return [...counts.values()].sort((a, b) => b.count - a.count)
 }
 
-/** Kurumun ilk ekranı: havuzdaki ihbarların sayıları, haritası, kategori dağılımı ve karar bekleyenler. */
-export default function SummaryPage({ token, onSignOut }: { token: string; onSignOut?: () => void }) {
-  const { data: reports, error, refetch } = useLive(['pool'], () => fetchPool(token), onSignOut)
+type Props = { token: string; unit?: string; orgName?: string; onSignOut?: () => void }
+
+/**
+ * İlk ekran: ihbar sayıları, haritası ve kategori dağılımı. [unit] verilirse o birimin ihbarları ve karar bekleyenleri;
+ * verilmezse kurumun bütün havuzu ve birimlerin durumu.
+ */
+export default function SummaryPage({ token, unit, orgName, onSignOut }: Props) {
+  const { data: pool, error, refetch } = useLive(['pool'], () => fetchPool(token), onSignOut)
+  const reports = useMemo(() => (unit ? pool?.filter((r) => inUnit(r, unit)) : pool), [pool, unit])
   const categories = countByCategory(reports ?? [])
   // Havuz öncelik sırasında gelir, en önemlisi başta kalır
   const decisions = (reports ?? []).filter(awaitsDecision)
@@ -81,14 +89,14 @@ export default function SummaryPage({ token, onSignOut }: { token: string; onSig
     <>
       {error && <LoadError message="İhbarlar yüklenemedi." onRetry={refetch} />}
       {!reports && !error && <p className="org-note">Yükleniyor…</p>}
-      {reports?.length === 0 && <p className="org-note">Şehrinizde henüz ihbar yok.</p>}
+      {reports?.length === 0 && <p className="org-note">{unit ? 'Bu birime henüz ihbar yönlendirilmedi.' : 'Şehrinizde henüz ihbar yok.'}</p>}
 
       {reports && reports.length > 0 && (
         <>
-          <p className="org-note">{reports[0].city} genelinde {reports.length} ihbar var.</p>
+          <p className="org-note">{unit ? `Birimde ${reports.length} ihbar var.` : `${reports[0].city} genelinde ${reports.length} ihbar var.`}</p>
 
           <div className="summary-tiles">
-            {TILES.map((t) => {
+            {TILES.filter((t) => !unit || t.id !== 'relevant').map((t) => {
               const list = reports.filter(t.match)
               return (
                 <button key={t.id} type="button" className={`summary-tile-${t.id}`} onClick={() => openTab('pool', t.filter)}>
@@ -97,20 +105,22 @@ export default function SummaryPage({ token, onSignOut }: { token: string; onSig
                   </svg>
                   <span>{t.label}</span>
                   <strong>{list.length}</strong>
-                  <small>{t.hint(list)}</small>
+                  <small>{t.hint(list, unit)}</small>
                 </button>
               )
             })}
           </div>
 
-          <div className="summary-grid">
-            <SummaryMap reports={reports} />
+          {!unit && <UnitsSection reports={reports} token={token} />}
 
-            <section className="org-card summary-decisions" aria-labelledby="summary-decision-title">
+          <div className={unit ? 'summary-grid' : 'summary-grid summary-grid-org'}>
+            <SummaryMap reports={reports} notesOwner={orgName} />
+
+            {unit && <section className="org-card summary-decisions" aria-labelledby="summary-decision-title">
               <div className="summary-head">
                 <h2 id="summary-decision-title">Kararınızı bekleyenler</h2>
                 {decisions.length > DECISION_LIMIT && (
-                  <button type="button" className="org-secondary" onClick={() => openTab('pool', { ilgili: '1', durum: 'Pending' })}>
+                  <button type="button" className="org-secondary" onClick={() => openTab('pool', { durum: 'Pending' })}>
                     Tümünü gör
                   </button>
                 )}
@@ -121,12 +131,12 @@ export default function SummaryPage({ token, onSignOut }: { token: string; onSig
                 <ul className="pool-list">
                   {decisions.slice(0, DECISION_LIMIT).map((r) => (
                     <ReportItem key={r.id} report={r} token={token} selected={false} onOpen={() => openTab('pool', { ihbar: r.id })}>
-                      <span className="pool-relevant">{r.candidate!.departmentName}</span>
+                      {r.awaitingInfo && <span className="pool-awaiting">Ek bilgi bekleniyor</span>}
                     </ReportItem>
                   ))}
                 </ul>
               )}
-            </section>
+            </section>}
 
             <section className="org-card" aria-labelledby="summary-category-title">
               <h2 id="summary-category-title">Kategoriler</h2>

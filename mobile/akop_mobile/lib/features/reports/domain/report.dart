@@ -27,40 +27,6 @@ enum ReportStage {
 T? _byName<T extends Enum>(List<T> values, Object? raw) =>
     raw is String ? values.where((v) => v.name.toLowerCase() == raw.toLowerCase()).firstOrNull : null;
 
-enum PriorityLevel {
-  critical('Acil'),
-  high('Yüksek'),
-  medium('Orta'),
-  low('Düşük');
-
-  const PriorityLevel(this.label);
-
-  final String label;
-}
-
-/// Sunucunun hesapladığı öncelik ve her kuralın gerekçesi ("Trafiği engelliyor").
-class ReportPriority {
-  const ReportPriority({required this.level, required this.label, this.reasons = const []});
-
-  final PriorityLevel level;
-  final String label;
-  final List<String> reasons;
-
-  /// Hoşgörülü: alan yoksa ya da seviye tanınmazsa null döner, ekranda öncelik gizlenir.
-  static ReportPriority? fromJson(Object? j) {
-    if (j is! Map) return null;
-    final level = _byName(PriorityLevel.values, j['level']);
-    if (level == null) return null;
-    final label = j['label'];
-    final reasons = j['reasons'];
-    return ReportPriority(
-      level: level,
-      label: label is String && label.isNotEmpty ? label : level.label,
-      reasons: reasons is List ? reasons.whereType<String>().toList() : const [],
-    );
-  }
-}
-
 enum RoutingState {
   /// Uygun kurum yok ya da il/ilçe bulunamadı.
   unrouted,
@@ -210,7 +176,6 @@ class Report {
     this.reportCount = 1,
     this.city,
     this.district,
-    this.priority,
     this.routing,
     this.duplicateOfReportId,
     this.infoRequests = const [],
@@ -239,7 +204,6 @@ class Report {
   final String? district;
 
   /// Gelmezse (eski ihbar ya da backend hazır değil) ekranda gizlenir.
-  final ReportPriority? priority;
   final ReportRouting? routing;
 
   /// Bu ihbar başka bir ihbara bağlandıysa o ana ihbar; süreç ana ihbar üzerinden ilerler.

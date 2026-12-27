@@ -164,10 +164,21 @@ python3 backend/scripts/seed_demo.py
 
 | Uç | Açıklama |
 |---|---|
-| `POST /api/Reports` | İhbar oluşturur. Yanıtta `city`, `district`, `priority`, `routing`, bağlandıysa `duplicateOf` |
-| `GET /api/Reports/mine` | Vatandaşın ihbarları; `reportCount`, `priority`, `routing` ile |
+| `POST /api/Reports` | İhbar oluşturur. Yanıtta `city`, `district`, `routing`, bağlandıysa `duplicateOf` |
+| `GET /api/Reports/mine` | Vatandaşın ihbarları; `reportCount` (farklı kişi sayısı) ve `routing` ile. Öncelik vatandaşa dönmez |
 | `GET /api/Reports/{id}` | Tek ihbar; `awaitingInfo` ve `infoRequests` (kurumun soruları ve yanıtlar) ile |
 | `POST /api/Reports/{id}/info-requests/{requestId}/answer` | Ek bilgi talebini yanıtla (multipart: `Answer`, en fazla 3 `Files`) |
+
+### Birim hesabı (DepartmentManager)
+
+Kurum yöneticisi (OrgManager) kendi kurumunun birimlerine hesap açar. Birim hesabının token'ında
+`institutionId` ile birlikte `departmentId` claim'i vardır. Kurum yöneticisi ihbarları birimlere dağıtır;
+hiçbir birime yönlendirilemeyen ihbarı da o inceler (karar A, 27 Aralık).
+
+| Uç | Rol | Açıklama |
+|---|---|---|
+| `POST /api/Users/my-institution/department-managers` | OrgManager | Birim hesabı aç `{ email, password, firstName, lastName, departmentId }`. Birim kuruma ait değilse 400 |
+| `GET /api/Users/me` | herkes | Profil; kurum ve birim hesaplarında `institutionId`, `departmentId` ile |
 
 ### İş emirleri (WorkOrderService, 5105)
 
@@ -190,7 +201,7 @@ Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin i
 
 | Uç | Rol | Açıklama |
 |---|---|---|
-| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla; `imageUrls`, `awaitingInfo` ile |
+| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla; `imageUrls`, `awaitingInfo`, `reporterCount` ve bağlı ihbarlar (`similarReports`: id, title, status, createdAt, distanceMeters, similarity) ile. "N kişi bildirdi" farklı vatandaşları sayar |
 | `GET /api/Reports/pool/{id}/images/{imageId}` | ikisi | İhbar fotoğrafı (yalnızca kurumun ilindeki ihbarlar) |
 | `POST /api/Reports/{id}/info-requests` | ikisi | Vatandaştan ek bilgi iste `{ question }` (10–500 karakter). Açık talep varsa 409 |
 | `GET /api/Reports/{id}/info-requests` | ikisi | İhbarın ek bilgi talepleri ve yanıtları |
@@ -198,13 +209,18 @@ Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin i
 | `POST /api/Reports/{id}/unlink` | OrgManager | "Benzer değil": bağlı ihbarı gruptan ayır, kendi başına yönlendirilir |
 | `GET /api/Reports/review-queue` | ikisi | İnceleme kuyruğu: havuzdan bakılması gerekenler, `reasons`, `routing`, `latestInfoRequest`, `possibleDuplicates` ile |
 | `POST /api/Reports/{id}/reroute` | OrgManager | Yönlendirilemeyen ihbarı yeniden yönlendir (ret kararları kalır) |
+| `POST /api/Reports/{id}/resolve` | OrgManager | İhbarı "Çözüldü" yap. Yalnızca üstlenen kurum, yalnızca "Devam eden" ana ihbar (değilse 409, başka kurum 403). Bağlı ihbarlar da çözülür |
 | `POST /api/Reports/{id}/category` | OrgManager | Kategori düzelt `{ categoryCode, subcategoryCode? }`; grup birlikte değişir, ihbar yeniden yönlendirilir. Üstlenildiyse 409 |
-| `POST /api/Candidates/{id}/department` | OrgManager | İhbarı kurum içinde başka birime aktar `{ departmentId }` (üstlendikten sonra da) |
-| `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar |
+| `POST /api/Candidates/{id}/department` | OrgManager | İhbarı kurum içinde başka birime aktar `{ departmentId }` (üstlendikten sonra da). Reddedilmiş aday yeniden "Değerlendiriliyor" olur; başka kurum üstlendiyse 409 |
+| `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar; birim `departmentId` ve `departmentName` ile |
 | `POST /api/Candidates/{id}/accept` | OrgManager | Üstlen. Başkası üstlendiyse 409 |
 | `POST /api/Candidates/{id}/reject` | OrgManager | Reddet. Gerekçe en az 10 karakter |
 | `GET /api/Organizations/me/departments` | ikisi | Kurumun birimleri |
 | `POST /api/Organizations/me/departments` | OrgManager | Birim ekle `{ name, categoryCodes[] }` |
+| `GET /api/MapNotes` | ikisi | Kurumun ortak harita notları `[{ id, latitude, longitude, text, createdByName, createdAt, updatedAt }]`; `createdByName` yazanın e-postası |
+| `POST /api/MapNotes` | ikisi | Not ekle `{ latitude, longitude, text }` (metin 1–300 karakter) |
+| `PUT /api/MapNotes/{id}` | ikisi | Notu düzenle (aynı gövde). Başka kurumun notu 404 |
+| `DELETE /api/MapNotes/{id}` | ikisi | Notu sil, 204. Başka kurumun notu 404 |
 
 ### Servisler arası (`X-Service-Key`)
 
@@ -229,7 +245,6 @@ ağırlıklar `ReportService/Priority/PriorityCalculator.cs` başında. Seviyele
 - RoutingService ya da InstitutionService kapalıyken gelen ihbar kendiliğinden yeniden
   yönlendirilmez; `/internal/routes` idempotent olduğu için sonradan çağrılabilir.
 - Eski ihbarların il/ilçesi boş; havuzda görünmezler.
-- Havuzda benzer ihbar listesi (`similarReports`) henüz boş.
 - Ek bilgi talebi ve birleştirme kurumun ilindeki her ihbarda yapılabilir; kurumun o ihbarın
   adayı olması şartı yok (havuzla aynı kapsam).
 - Ek bilgi talebinde bildirim yok; mobil uygulama ihbar detayını yenileyince görür.
