@@ -5,6 +5,7 @@ export const IDENTITY_API = '/identity/api'
 export const INSTITUTION_API = '/institution/api'
 export const REPORT_API = '/report/api'
 export const ROUTING_API = '/routing/api'
+export const WORK_ORDER_API = '/workorder/api'
 
 export class ApiError extends Error {
   status: number

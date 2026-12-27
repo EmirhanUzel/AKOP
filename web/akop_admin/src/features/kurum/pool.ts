@@ -46,6 +46,8 @@ export type PoolItem = {
   awaitingInfo?: boolean
   priority: Priority
   duplicateCount: number
+  /** Grubu bildiren farklı kişi sayısı, ana ihbar dahil. */
+  reporterCount: number
   similarReports: SimilarReport[]
 }
 
@@ -62,8 +64,8 @@ export type SimilarReport = {
   createdAt: string
   /** İki ihbar arasındaki mesafe (metre). */
   distanceMeters: number
-  /** Görsel + konum benzerliği, 0-1 arası. */
-  similarity: number
+  /** Fotoğraf benzerliği, 0-1 arası; karşılaştırılacak fotoğraf yoksa null. */
+  similarity: number | null
 }
 
 /** Kurumların gördüğü ihbar havuzundaki bir ihbar. */
@@ -91,6 +93,8 @@ export type PoolReport = {
   relevanceReason: string | null
   /** Bu ihbara bağlanan benzer ihbar sayısı. */
   duplicateCount: number
+  /** Farklı kişi sayısı; aynı kişinin birden fazla ihbarı bir kişi sayılır. */
+  reporterCount: number
   similarReports: SimilarReport[]
   priority: Priority
   /** Bu kurumun bu ihbardaki adaylığı; kuruma önerilmediyse null. */
@@ -158,6 +162,7 @@ export function mergePool(items: PoolItem[], candidates: Candidate[], categories
           ? [`${candidate.departmentName} birimine yönlendirildi`, r.district ?? r.city, categoryName].join(' · ')
           : null,
         duplicateCount: r.duplicateCount,
+        reporterCount: r.reporterCount,
         similarReports: r.similarReports ?? [],
         priority: r.priority,
         candidate,
@@ -187,6 +192,11 @@ export async function acceptCandidate(token: string, candidateId: string): Promi
 /** Reddet. Gerekçe zorunlu, en az [REJECT_MIN_LENGTH] karakter. */
 export async function rejectCandidate(token: string, candidateId: string, reason: string): Promise<void> {
   await request(`${ROUTING_API}/Candidates/${candidateId}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }, token)
+}
+
+/** Üstlenilen ihbarı "Çözüldü" yapar; bağlı ihbarlar da çözülür. */
+export async function resolveReport(token: string, reportId: string): Promise<void> {
+  await request(`${REPORT_API}/Reports/${reportId}/resolve`, { method: 'POST' }, token)
 }
 
 /** İşlem hatası için gösterilecek cümle; 409 nedenini (başka kurum üstlendi, geri çekildi…) sunucu yazar. */

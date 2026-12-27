@@ -72,13 +72,13 @@ function countByCategory(reports: PoolReport[]) {
   return [...counts.values()].sort((a, b) => b.count - a.count)
 }
 
-type Props = { token: string; unit?: string; orgName?: string; onSignOut?: () => void }
+type Props = { token: string; unit?: string; onSignOut?: () => void }
 
 /**
  * İlk ekran: ihbar sayıları, haritası ve kategori dağılımı. [unit] verilirse o birimin ihbarları ve karar bekleyenleri;
  * verilmezse kurumun bütün havuzu ve birimlerin durumu.
  */
-export default function SummaryPage({ token, unit, orgName, onSignOut }: Props) {
+export default function SummaryPage({ token, unit, onSignOut }: Props) {
   const { data: pool, error, refetch } = useLive(['pool'], () => fetchPool(token), onSignOut)
   const reports = useMemo(() => (unit ? pool?.filter((r) => inUnit(r, unit)) : pool), [pool, unit])
   const categories = countByCategory(reports ?? [])
@@ -114,7 +114,7 @@ export default function SummaryPage({ token, unit, orgName, onSignOut }: Props) 
           {!unit && <UnitsSection reports={reports} token={token} />}
 
           <div className={unit ? 'summary-grid' : 'summary-grid summary-grid-org'}>
-            <SummaryMap reports={reports} notesOwner={orgName} />
+            <SummaryMap reports={reports} token={token} />
 
             {unit && <section className="org-card summary-decisions" aria-labelledby="summary-decision-title">
               <div className="summary-head">

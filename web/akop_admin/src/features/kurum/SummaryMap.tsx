@@ -1,9 +1,11 @@
 import L from 'leaflet'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { openTab } from '../../core/urlParams'
+import { useLive } from '../../core/api/useLive'
 import { createMap, noteIcon, pinIcon } from './leaflet'
-import { loadNotes, NOTE_MAX, saveNotes, type MapNote } from './mapNotes'
+import { deleteNote, fetchNotes, NOTE_MAX, saveNote, type MapNote } from './mapNotes'
 import { PRIORITY_LABEL, relativeTime, STATUS_LABEL, type PoolReport, type PriorityLevel } from './pool'
+import { useAction } from './useAction'
 
 const COLOR: Record<PriorityLevel, string> = { Critical: '#DC2626', High: '#EB7B28', Medium: '#F5CF00', Low: '#64748B' }
 const LEVELS = Object.keys(COLOR) as PriorityLevel[]
@@ -21,7 +23,7 @@ function pinInfo(r: PoolReport) {
   line('span', `${STATUS_LABEL[r.status]} · Öncelik: ${PRIORITY_LABEL[r.priority.level]}`)
   line('span', r.candidate ? `Birim: ${r.candidate.departmentName}` : 'Kurumunuza yönlendirilmedi')
   if (r.candidate?.acceptedByOrganizationName) line('span', `Üstlenen: ${r.candidate.acceptedByOrganizationName}`)
-  line('span', `${r.duplicateCount + 1} kişi bildirdi · ${relativeTime(r.createdAt)}`)
+  line('span', `${r.reporterCount} kişi bildirdi · ${relativeTime(r.createdAt)}`)
   return box
 }
 
@@ -34,10 +36,10 @@ const onPress = (marker: L.Marker, action: () => void) =>
   })
 
 /**
- * Havuzdaki bütün ihbarlar; iğneye basınca ihbar havuzda açılır. [notesOwner] notların ait olduğu kurumdur, gelene kadar not alınamaz.
+ * Havuzdaki bütün ihbarlar; iğneye basınca ihbar havuzda açılır.
  * shortcut: yakın iğneler gruplanmaz; harita okunmaz hâle gelirse (yüzlerce ihbar) kümeleme eklenmeli
  */
-export default function SummaryMap({ reports, notesOwner }: { reports: PoolReport[]; notesOwner?: string }) {
+export default function SummaryMap({ reports, token }: { reports: PoolReport[]; token: string }) {
   const [map, setMap] = useState<L.Map | null>(null)
   const touched = useRef(false)
   const [full, setFull] = useState(false)
@@ -123,7 +125,7 @@ export default function SummaryMap({ reports, notesOwner }: { reports: PoolRepor
           </button>
         </div>
       </div>
-      {map && notesOwner && <MapNotes key={notesOwner} owner={notesOwner} map={map} />}
+      {map && <MapNotes token={token} map={map} />}
       <div
         ref={container}
         className="pool-map summary-map"
@@ -141,10 +143,11 @@ function fit(map: L.Map, reports: PoolReport[]) {
 }
 
 /** Haritadaki notlar: yeni not ortada açılır, haritaya basınca ya da sürükleyince yeri değişir. */
-function MapNotes({ owner, map }: { owner: string; map: L.Map }) {
-  const [notes, setNotes] = useState(() => loadNotes(owner))
+function MapNotes({ token, map }: { token: string; map: L.Map }) {
+  const { data, error: loadError, setData } = useLive(['map-notes'], () => fetchNotes(token))
+  const notes = useMemo(() => data ?? [], [data])
   const [draft, setDraft] = useState<MapNote | null>(null)
-  const [failed, setFailed] = useState(false)
+  const { busy, error, run } = useAction()
   const draftId = draft?.id
 
   useEffect(() => {
@@ -179,46 +182,55 @@ function MapNotes({ owner, map }: { owner: string; map: L.Map }) {
 
   function start() {
     const { lat, lng } = map.getCenter()
-    setDraft({ id: String(Date.now()), latitude: lat, longitude: lng, text: '' })
+    setDraft({ id: '', latitude: lat, longitude: lng, text: '' })
   }
 
-  function store(next: MapNote[]) {
-    if (!saveNotes(owner, next)) return setFailed(true)
-    setFailed(false)
-    setNotes(next)
-    setDraft(null)
-  }
+  const others = (list: MapNote[]) => list.filter((n) => n.id !== draftId)
+
+  const save = (note: MapNote) =>
+    run(async () => {
+      const saved = await saveNote(token, note)
+      await setData((list) => [...others(list), saved])
+      setDraft(null)
+    })
+
+  const remove = (id: string) =>
+    run(async () => {
+      await deleteNote(token, id)
+      await setData(others)
+      setDraft(null)
+    })
 
   if (!draft) {
     return (
       <div className="map-note-bar">
-        <button type="button" className="org-secondary" onClick={start}>Not ekle</button>
-        {notes.length > 0 && <span className="org-note">Haritada {notes.length} notunuz var. Notlar yalnızca bu tarayıcıda durur.</span>}
+        <button type="button" className="org-secondary" disabled={!data} onClick={start}>Not ekle</button>
+        {loadError && !data && <span className="org-note">Harita notları yüklenemedi.</span>}
+        {notes.length > 0 && <span className="org-note">Haritada {notes.length} not var. Kurumunuzdaki herkes görür.</span>}
       </div>
     )
   }
 
-  const others = notes.filter((n) => n.id !== draft.id)
   const text = draft.text.trim()
   return (
     <form
       className="map-note-form"
       onSubmit={(e) => {
         e.preventDefault()
-        if (text) store([...others, { ...draft, text }])
+        if (text) void save({ ...draft, text })
       }}
     >
       <div className="org-field">
         <label htmlFor="map-note">Not</label>
         <textarea id="map-note" rows={2} maxLength={NOTE_MAX} autoFocus value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
       </div>
-      <p className="org-note">Yerini değiştirmek için haritaya basın ya da notu sürükleyin. Notlar yalnızca bu tarayıcıda durur.</p>
-      {failed && <p className="org-error" role="alert">Not kaydedilemedi. Tarayıcınızın depolama izni kapalı ya da dolu.</p>}
+      <p className="org-note">Yerini değiştirmek için haritaya basın ya da notu sürükleyin. Kurumunuzdaki herkes görür.</p>
+      {error && <p className="org-error" role="alert">{error}</p>}
       <div className="map-note-bar">
-        <button type="submit" className="org-primary" disabled={!text}>Notu kaydet</button>
+        <button type="submit" className="org-primary" disabled={!text || busy}>Notu kaydet</button>
         <button type="button" className="org-secondary" onClick={() => setDraft(null)}>Vazgeç</button>
-        {others.length < notes.length && (
-          <button type="button" className="org-secondary" onClick={() => store(others)}>Notu sil</button>
+        {draft.id && (
+          <button type="button" className="org-secondary" disabled={busy} onClick={() => remove(draft.id)}>Notu sil</button>
         )}
       </div>
     </form>

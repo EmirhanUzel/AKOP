@@ -1,0 +1,93 @@
+.work-bar .review-filters {
+  margin-bottom: 0;
+}
+
+.work-bar .org-note {
+  margin: 12px 0 0;
+}
+
+.work-status-Created {
+  color: var(--color-secondary);
+  background-color: var(--color-gray-soft);
+}
+
+.work-status-Assigned {
+  color: var(--color-yellow-text);
+  background-color: var(--color-yellow-soft);
+}
+
+.work-status-InProgress {
+  color: var(--color-blue-text);
+  background-color: var(--color-blue-soft);
+}
+
+.work-status-OnHold {
+  color: var(--color-orange-text);
+  background-color: var(--color-orange-soft);
+}
+
+.work-status-Completed {
+  color: var(--color-green-text);
+  background-color: var(--color-green-soft);
+}
+
+.work-status-Cancelled,
+.work-overdue {
+  color: var(--color-red-text);
+  background-color: var(--color-red-soft);
+}
+
+.work-overdue {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+.org-secondary.work-report {
+  margin-top: 16px;
+}
+
+.work-history-title {
+  margin: 24px 0 12px;
+  font-size: 15px;
+}
+
+.work-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-history li {
+  position: relative;
+  padding: 0 0 18px 24px;
+  font-size: 14px;
+  border-left: 2px solid var(--color-border-strong);
+}
+
+.work-history li:last-child {
+  padding-bottom: 0;
+  border-left-color: transparent;
+}
+
+.work-history li::before {
+  position: absolute;
+  top: 3px;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  content: '';
+  background-color: var(--color-button);
+  border-radius: 50%;
+}
+
+.work-history time {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--color-secondary);
+}
+
+.work-history p {
+  margin: 4px 0 0;
+}

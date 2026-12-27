@@ -4,7 +4,7 @@ import { ApiError } from '../../core/api/http'
 import { POOL_SAMPLE } from '../../test/poolSample'
 import PoolPage from './PoolPage'
 import { changeDepartment } from './review'
-import { acceptCandidate, decisionError, fetchPool, mergePool, relativeTime, sortByPriority, type Candidate, type PoolItem } from './pool'
+import { acceptCandidate, decisionError, fetchPool, mergePool, relativeTime, resolveReport, sortByPriority, type Candidate, type PoolItem } from './pool'
 
 // Ekran testleri örnek havuzla çalışır; Üstlen testte 409 döndürülebilsin diye vi.fn
 vi.mock('./pool', async (importOriginal) => {
@@ -14,6 +14,7 @@ vi.mock('./pool', async (importOriginal) => {
     fetchPool: vi.fn(async () => actual.sortByPriority(POOL_SAMPLE)),
     acceptCandidate: vi.fn(async () => {}),
     rejectCandidate: vi.fn(async () => {}),
+    resolveReport: vi.fn(async () => {}),
   }
 })
 
@@ -176,6 +177,32 @@ describe('ihbar havuzu', () => {
     expect(screen.queryByRole('button', { name: 'Üstlen' })).toBeNull()
   })
 
+  it('üstlenilen ihbar birim sayfasında Çözüldü yapılır; kurum görünümünde düğme yoktur', async () => {
+    const base = POOL_SAMPLE.find((r) => r.id === 'r-101')!
+    const accepted = { ...base, status: 'InProgress' as const, candidate: { ...base.candidate!, status: 'Accepted' as const } }
+    vi.mocked(fetchPool).mockResolvedValueOnce([accepted]).mockResolvedValueOnce([accepted])
+    const oversight = render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
+    expect(screen.queryByRole('button', { name: 'Çözüldü' })).toBeNull()
+    oversight.unmount()
+
+    render(<PoolPage token="t" unit={UNIT} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Çözüldü' }))
+    expect(await screen.findByText('Kurumunuz bu ihbarı çözdü.')).toBeTruthy()
+    expect(resolveReport).toHaveBeenCalledWith('t', 'r-101')
+    expect(screen.queryByRole('button', { name: 'Çözüldü' })).toBeNull()
+  })
+
+  it('fotoğrafı karşılaştırılamayan benzer ihbarda yüzde yazmaz', async () => {
+    const base = POOL_SAMPLE.find((r) => r.id === 'r-101')!
+    vi.mocked(fetchPool).mockResolvedValueOnce([{ ...base, similarReports: [{ ...base.similarReports[0], similarity: null }] }])
+    render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
+    const detail = screen.getByRole('region', { name: 'Okul önünde derin çukur' })
+    expect(detail.textContent).toContain('8 m uzakta')
+    expect(detail.textContent).not.toContain('%')
+  })
+
   it('karar hatası mesajı', () => {
     expect(decisionError(new ApiError(409, 'Bu ihbarı zaten reddettiniz.'))).toBe('Bu ihbarı zaten reddettiniz.')
     expect(decisionError(new ApiError(400, 'Gerekçe en az 10 karakter olmalı.'))).toBe('Gerekçe en az 10 karakter olmalı.')
@@ -185,7 +212,7 @@ describe('ihbar havuzu', () => {
     const item = (id: string, score: number, district: string | null): PoolItem => ({
       id, title: null, description: '', categoryCode: 'ROAD_DAMAGE', subcategoryCode: 'POTHOLE',
       city: 'Ankara', district, locationDescription: null, latitude: 39.92, longitude: 32.85, answers: { SIZE: 'LARGE', ESKI_SORU: 'YES' }, status: 'Pending', createdAt: '2026-12-10T10:00:00Z',
-      imageUrls: [], priority: { score, level: 'Low', label: 'Düşük', reasons: [] }, duplicateCount: 0, similarReports: [],
+      imageUrls: [], priority: { score, level: 'Low', label: 'Düşük', reasons: [] }, duplicateCount: 0, reporterCount: 1, similarReports: [],
     })
     const candidate: Candidate = {
       id: 'c1', reportId: 'a', departmentName: 'Fen İşleri Müdürlüğü', status: 'Proposed', proposedAt: '', acceptedByOrganizationName: null,
