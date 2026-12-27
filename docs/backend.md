@@ -169,6 +169,17 @@ python3 backend/scripts/seed_demo.py
 | `GET /api/Reports/{id}` | Tek ihbar; `awaitingInfo` ve `infoRequests` (kurumun soruları ve yanıtlar) ile |
 | `POST /api/Reports/{id}/info-requests/{requestId}/answer` | Ek bilgi talebini yanıtla (multipart: `Answer`, en fazla 3 `Files`) |
 
+### Birim hesabı (DepartmentManager)
+
+Kurum yöneticisi (OrgManager) kendi kurumunun birimlerine hesap açar. Birim hesabının token'ında
+`institutionId` ile birlikte `departmentId` claim'i vardır. Kurum yöneticisi ihbarları birimlere dağıtır;
+hiçbir birime yönlendirilemeyen ihbarı da o inceler (karar A, 27 Aralık).
+
+| Uç | Rol | Açıklama |
+|---|---|---|
+| `POST /api/Users/my-institution/department-managers` | OrgManager | Birim hesabı aç `{ email, password, firstName, lastName, departmentId }`. Birim kuruma ait değilse 400 |
+| `GET /api/Users/me` | herkes | Profil; kurum ve birim hesaplarında `institutionId`, `departmentId` ile |
+
 ### Kurum (OrgManager, FieldStaff)
 
 | Uç | Rol | Açıklama |

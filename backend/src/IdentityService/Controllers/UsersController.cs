@@ -153,4 +153,52 @@ public class UsersController : ControllerBase
         );
     }
 
+    // Kurum yöneticisi kendi kurumunun bir birimine hesap açar. Birimin bu kuruma ait olduğu sunucuda doğrulanır
+    [HttpPost("my-institution/department-managers")]
+    [Authorize(Policy = AuthorizationPolicyNames.OrgManagerOnly)]
+    public async Task<IActionResult> CreateDepartmentManager([FromBody] CreateDepartmentManagerDto dto)
+    {
+        var institutionIdValue = User.FindFirstValue("institutionId");
+
+        if (!Guid.TryParse(institutionIdValue, out var institutionId))
+        {
+            return Forbid();
+        }
+
+        var authorizationHeader = Request.Headers.Authorization.ToString();
+
+        try
+        {
+            var departmentExists = await _organizationClient.OwnDepartmentExistsAsync(
+                dto.DepartmentId,
+                authorizationHeader,
+                HttpContext.RequestAborted
+            );
+
+            if (!departmentExists)
+            {
+                return BadRequest("Birim kurumunuzda bulunamadı.");
+            }
+        }
+        catch (HttpRequestException)
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                "Kurum servisine ulaşılamadı."
+            );
+        }
+
+        var result = await _userService.CreateDepartmentManagerAsync(dto, institutionId);
+
+        if (!result.Succeeded)
+        {
+            return BadRequest(result.Errors);
+        }
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            "Birim hesabı oluşturuldu."
+        );
+    }
+
 }

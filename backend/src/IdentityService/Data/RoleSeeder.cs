@@ -9,6 +9,7 @@ public static class RoleSeeder
             RoleNames.Citizen,
             RoleNames.FieldStaff,
             RoleNames.OrgManager,
+            RoleNames.DepartmentManager,
             RoleNames.SystemAdmin
         };
 
