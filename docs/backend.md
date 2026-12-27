@@ -188,6 +188,10 @@ python3 backend/scripts/seed_demo.py
 | `POST /api/Candidates/{id}/reject` | OrgManager | Reddet. Gerekçe en az 10 karakter |
 | `GET /api/Organizations/me/departments` | ikisi | Kurumun birimleri |
 | `POST /api/Organizations/me/departments` | OrgManager | Birim ekle `{ name, categoryCodes[] }` |
+| `GET /api/MapNotes` | ikisi | Kurumun ortak harita notları `[{ id, latitude, longitude, text, createdByName, createdAt, updatedAt }]`; `createdByName` yazanın e-postası |
+| `POST /api/MapNotes` | ikisi | Not ekle `{ latitude, longitude, text }` (metin 1–300 karakter) |
+| `PUT /api/MapNotes/{id}` | ikisi | Notu düzenle (aynı gövde). Başka kurumun notu 404 |
+| `DELETE /api/MapNotes/{id}` | ikisi | Notu sil, 204. Başka kurumun notu 404 |
 
 ### Servisler arası (`X-Service-Key`)
 
