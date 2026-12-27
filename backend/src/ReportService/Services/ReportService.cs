@@ -152,7 +152,6 @@ public class ReportService : IReportService
         }
 
         var response = MapToResponse(report);
-        response.Priority = ToPriorityDto(PriorityCalculator.Calculate(report, 1, DateTime.UtcNow));
 
         if (duplicate != null)
         {
@@ -161,12 +160,12 @@ public class ReportService : IReportService
                 Id = duplicate.Root.Id,
                 Title = CategoryTitle(duplicate.Root.CategoryCode, duplicate.Root.SubcategoryCode),
                 LocationText = $"Yaklaşık {Math.Round(duplicate.DistanceMeters)} m uzakta",
-                // Ana ihbar + ona bağlı olanlar; yeni ihbar artık bunların içinde
-                ReportCount = await _reportRepository.CountLinkedAsync(duplicate.Root.Id) + 1
+                // Ana ihbarla ona bağlı ihbarları bildiren farklı kişi sayısı; yeni ihbar artık bunların içinde
+                ReportCount = (await _reportRepository.CountReportersAsync(new[] { duplicate.Root.Id }))
+                    .GetValueOrDefault(duplicate.Root.Id, 1)
             };
             response.ReportCount = response.DuplicateOf.ReportCount;
             response.Status = DisplayedStatus(report.Status, duplicate.Root.Status).ToString();
-            response.Priority = ToPriorityDto(PriorityCalculator.Calculate(duplicate.Root, response.ReportCount, DateTime.UtcNow));
 
             // Bağlı ihbar yönlendirilmez: süreç ana ihbar üzerinden ilerler
             response.Routing = (await GetRoutingsAsync(new[] { duplicate.Root.Id })).GetValueOrDefault(duplicate.Root.Id);
@@ -435,7 +434,7 @@ public class ReportService : IReportService
             .Select(report => report.DuplicateOfReportId ?? report.Id)
             .Distinct()
             .ToList();
-        var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
+        var reporterCounts = await _reportRepository.CountReportersAsync(rootIds);
         var roots = await _reportRepository.GetByIdsAsync(reports
             .Where(report => report.DuplicateOfReportId != null)
             .Select(report => report.DuplicateOfReportId!.Value)
@@ -444,24 +443,20 @@ public class ReportService : IReportService
         var routings = await GetRoutingsAsync(rootIds);
         var infoRequests = (await _reportRepository.GetInfoRequestsAsync(reports.Select(report => report.Id).ToList()))
             .ToLookup(infoRequest => infoRequest.ReportId);
-        var now = DateTime.UtcNow;
 
         return reports
             .Select(report =>
             {
                 var response = MapToResponse(report);
                 var rootId = report.DuplicateOfReportId ?? report.Id;
-                var root = report;
 
-                response.ReportCount = linkedCounts.GetValueOrDefault(rootId) + 1;
+                response.ReportCount = reporterCounts.GetValueOrDefault(rootId, 1);
 
-                if (report.DuplicateOfReportId != null && roots.TryGetValue(rootId, out var linkedRoot))
+                if (report.DuplicateOfReportId != null && roots.TryGetValue(rootId, out var root))
                 {
-                    root = linkedRoot;
                     response.Status = DisplayedStatus(report.Status, root.Status).ToString();
                 }
 
-                response.Priority = ToPriorityDto(PriorityCalculator.Calculate(root, response.ReportCount, now));
                 response.Routing = routings.GetValueOrDefault(rootId);
                 response.InfoRequests = infoRequests[report.Id]
                     .Select(infoRequest => InfoRequestUrls.ToDto(infoRequest, report.Images, InfoRequestUrls.Citizen))
@@ -500,6 +495,7 @@ public class ReportService : IReportService
             .ToList();
         var rootIds = roots.Select(report => report.Id).ToList();
         var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
+        var reporterCounts = await _reportRepository.CountReportersAsync(rootIds);
         var linked = (await _reportRepository.GetLinkedWithImagesAsync(rootIds))
             .ToLookup(report => report.DuplicateOfReportId!.Value);
         var awaitingInfo = (await _reportRepository.GetInfoRequestsAsync(rootIds))
@@ -511,7 +507,8 @@ public class ReportService : IReportService
         return roots
             .Select(report =>
             {
-                var item = PoolItems.ToDto(report, linkedCounts.GetValueOrDefault(report.Id), awaitingInfo.Contains(report.Id), now);
+                var item = PoolItems.ToDto(report, linkedCounts.GetValueOrDefault(report.Id), reporterCounts.GetValueOrDefault(report.Id, 1),
+                    awaitingInfo.Contains(report.Id), now);
                 item.SimilarReports = PoolItems.SimilarReports(report, linked[report.Id]);
                 return item;
             })
@@ -556,6 +553,7 @@ public class ReportService : IReportService
         var rootIds = roots.Select(report => report.Id).ToList();
         var routings = await _routingClient.GetSummariesAsync(rootIds);
         var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
+        var reporterCounts = await _reportRepository.CountReportersAsync(rootIds);
         var infoRequests = await _reportRepository.GetInfoRequestsAsync(rootIds);
         var latestInfo = infoRequests
             .GroupBy(infoRequest => infoRequest.ReportId)
@@ -579,7 +577,8 @@ public class ReportService : IReportService
             }
 
             var item = PoolItems.ToDto<ReviewQueueItemDto>(
-                report, linkedCounts.GetValueOrDefault(report.Id), latest is { AnsweredAt: null }, now);
+                report, linkedCounts.GetValueOrDefault(report.Id), reporterCounts.GetValueOrDefault(report.Id, 1),
+                latest is { AnsweredAt: null }, now);
             item.Reasons = reasons;
             item.Routing = routing;
             item.LatestInfoRequest = latest == null

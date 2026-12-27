@@ -77,6 +77,18 @@ public class ReportRepository : IReportRepository
             .ToDictionaryAsync(group => group.RootId, group => group.Count);
     }
 
+    // Her grubu (ana ihbar + bağlıları) bildiren farklı vatandaş sayısı. Aynı kişinin birden fazla ihbarı bir kişi sayılır;
+    // öncelikteki "N kişi bildirdi" buna dayanır. Listede olmayan ana ihbar sözlükte yer almaz
+    public async Task<Dictionary<Guid, int>> CountReportersAsync(IReadOnlyCollection<Guid> rootReportIds)
+    {
+        return await _reportDbContext.Reports
+            .Where(report => rootReportIds.Contains(report.Id)
+                || (report.DuplicateOfReportId != null && rootReportIds.Contains(report.DuplicateOfReportId.Value)))
+            .GroupBy(report => report.DuplicateOfReportId ?? report.Id)
+            .Select(group => new { RootId = group.Key, Count = group.Select(report => report.CitizenId).Distinct().Count() })
+            .ToDictionaryAsync(group => group.RootId, group => group.Count);
+    }
+
     // Fotoğrafsız; sahiplik kontrolü yapmaz, yalnızca sunucu içi hesaplar (durum, öncelik) için
     public async Task<Dictionary<Guid, Report>> GetByIdsAsync(IReadOnlyCollection<Guid> reportIds)
     {

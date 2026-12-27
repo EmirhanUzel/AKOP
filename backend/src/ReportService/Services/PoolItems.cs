@@ -7,10 +7,11 @@ namespace ReportService.Services;
 // Havuz ve inceleme kuyruğu aynı ihbar kartını kullanır. Vatandaş kimliği dönmez
 public static class PoolItems
 {
-    public static T ToDto<T>(Report report, int duplicateCount, bool awaitingInfo, DateTime now)
+    // reporterCount: grubu bildiren farklı vatandaş sayısı (en az 1); öncelik buna göre artar
+    public static T ToDto<T>(Report report, int duplicateCount, int reporterCount, bool awaitingInfo, DateTime now)
         where T : PoolReportDto, new()
     {
-        var priority = PriorityCalculator.Calculate(report, duplicateCount + 1, now);
+        var priority = PriorityCalculator.Calculate(report, Math.Max(reporterCount, 1), now);
 
         return new T
         {
@@ -29,6 +30,7 @@ public static class PoolItems
             CreatedAt = report.CreatedAt,
             Priority = ReportService.ToPriorityDto(priority),
             DuplicateCount = duplicateCount,
+            ReporterCount = Math.Max(reporterCount, 1),
             AwaitingInfo = awaitingInfo,
             ImageUrls = report.Images
                 .OrderBy(image => image.CreatedAt)
@@ -37,9 +39,9 @@ public static class PoolItems
         };
     }
 
-    public static PoolReportDto ToDto(Report report, int duplicateCount, bool awaitingInfo, DateTime now)
+    public static PoolReportDto ToDto(Report report, int duplicateCount, int reporterCount, bool awaitingInfo, DateTime now)
     {
-        return ToDto<PoolReportDto>(report, duplicateCount, awaitingInfo, now);
+        return ToDto<PoolReportDto>(report, duplicateCount, reporterCount, awaitingInfo, now);
     }
 
     // Mesafe ve benzerlik okurken hesaplanır: elle birleştirilen ihbarlar için de dolu olur, kayıt gerekmez
