@@ -131,8 +131,8 @@ public class ReportReviewService : IReportReviewService
         };
     }
 
-    // Üstlenen kurum işi bitirince ihbarı kapatır. Bağlı ihbarlar durumu ana ihbardan aldığı için onlara yazılmaz.
-    // Üstlenen kurum RoutingService'ten sorulur (tek doğru kaynak orası)
+    // Üstlenen kurum işi bitirince ihbarı kapatır; bağlı ihbarlar da çözülür (vatandaş "Çözüldü"yü ana ihbardan
+    // devralmaz, kendi durumunu görür). Üstlenen kurum RoutingService'ten sorulur (tek doğru kaynak orası)
     public async Task<ReportStatusDto> ResolveAsync(Guid reportId, Reviewer reviewer)
     {
         var report = await GetInCityAsync(reportId, reviewer);
@@ -158,6 +158,12 @@ public class ReportReviewService : IReportReviewService
         }
 
         report.Status = ReportStatus.Resolved;
+
+        foreach (var linked in await _reportRepository.GetLinkedForUpdateAsync(report.Id))
+        {
+            linked.Status = ReportStatus.Resolved;
+        }
+
         await _reportRepository.SaveChangesAsync();
 
         return new ReportStatusDto { ReportId = report.Id, Status = report.Status.ToString() };

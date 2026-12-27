@@ -256,17 +256,19 @@ public class ReportReviewServiceTests
     }
 
     [Fact]
-    public async Task Resolve_AcceptedByOwnOrganization_ResolvesRootOnly()
+    public async Task Resolve_AcceptedByOwnOrganization_ResolvesWholeGroup()
     {
         var root = Add(status: ReportStatus.InProgress);
         var linked = Add(rootId: root.Id, status: ReportStatus.Pending);
+        var other = Add(status: ReportStatus.InProgress);
         _routing.AcceptedBy = Ankara.OrganizationId;
 
         var result = await _service.ResolveAsync(root.Id, Ankara);
 
         Assert.Equal("Resolved", result.Status);
         Assert.Equal(ReportStatus.Resolved, root.Status);
-        Assert.Equal(ReportStatus.Pending, linked.Status);
+        Assert.Equal(ReportStatus.Resolved, linked.Status);
+        Assert.Equal(ReportStatus.InProgress, other.Status);
         Assert.Equal(1, _repository.Saves);
     }
 
