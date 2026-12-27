@@ -11,7 +11,7 @@ haftalık demoda gösterilen uçtan uca akışı anlatır.
 | InstitutionService | 5102 | InstitutionDb | Kurumlar, birimler, sorumlu kurum eşleşmesi |
 | ReportService | 5103 | ReportDb (PostGIS) | İhbarlar, fotoğraflar, öncelik, il/ilçe, kurum havuzu |
 | RoutingService | 5104 | RoutingDb | İhbarın kurumlara önerilmesi, üstlenme ve ret |
-| WorkOrderService | 5105 | WorkOrderDb (`akop_workorder`) | İş emirleri ve işlem geçmişi (veri modeli hazır, uçlar yok) |
+| WorkOrderService | 5105 | WorkOrderDb (`akop_workorder`) | İş emirleri, durum geçişleri ve işlem geçmişi |
 
 Servisler birbirinin veritabanına erişmez; HTTP ile konuşur.
 
@@ -168,6 +168,23 @@ python3 backend/scripts/seed_demo.py
 | `GET /api/Reports/mine` | Vatandaşın ihbarları; `reportCount`, `priority`, `routing` ile |
 | `GET /api/Reports/{id}` | Tek ihbar; `awaitingInfo` ve `infoRequests` (kurumun soruları ve yanıtlar) ile |
 | `POST /api/Reports/{id}/info-requests/{requestId}/answer` | Ek bilgi talebini yanıtla (multipart: `Answer`, en fazla 3 `Files`) |
+
+### İş emirleri (WorkOrderService, 5105)
+
+Durumlar: `Created` → `Assigned` → `InProgress` ⇄ `OnHold` → `Completed`; açık her durumdan `Cancelled`.
+Geri adımlar `Assigned → Created` (personel bırakılır) ve `InProgress → Assigned`. `OnHold` ve `Cancelled` için not zorunlu.
+Bir ihbarın aynı anda tek açık iş emri olur.
+
+| Uç | Rol | Açıklama |
+|---|---|---|
+| `GET /api/WorkOrders?status=&reportId=` | üçü | Birim: kendi birimi; saha personeli: kendine atananlar; kurum yöneticisi: kurumun tamamı |
+| `GET /api/WorkOrders/{id}` | üçü | Detay ve işlem geçmişi (`events`), geçilebilecek durumlar (`nextStatuses`), `isOverdue` |
+| `POST /api/WorkOrders` | DepartmentManager | Aç `{ reportId, title, description?, dueAt? }`. Açık iş emri varsa 409 |
+| `POST /api/WorkOrders/{id}/assign` | DepartmentManager | Personel ata `{ userId, name }`; ilk atamada durum `Assigned` olur |
+| `POST /api/WorkOrders/{id}/status` | DepartmentManager, FieldStaff | `{ status, note? }`. Geçersiz geçiş 409. Saha personeli yalnızca `InProgress`, `OnHold`, `Completed` |
+| `POST /api/WorkOrders/{id}/comments` | DepartmentManager, FieldStaff | Geçmişe not `{ note }` |
+
+Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin iş emri 404.
 
 ### Kurum (OrgManager, FieldStaff)
 
