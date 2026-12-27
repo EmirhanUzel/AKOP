@@ -195,7 +195,7 @@ hiçbir birime yönlendirilemeyen ihbarı da o inceler (karar A, 27 Aralık).
 | `POST /api/Reports/{id}/resolve` | OrgManager | İhbarı "Çözüldü" yap. Yalnızca üstlenen kurum, yalnızca "Devam eden" ana ihbar (değilse 409, başka kurum 403). Bağlı ihbarlar da çözülür |
 | `POST /api/Reports/{id}/category` | OrgManager | Kategori düzelt `{ categoryCode, subcategoryCode? }`; grup birlikte değişir, ihbar yeniden yönlendirilir. Üstlenildiyse 409 |
 | `POST /api/Candidates/{id}/department` | OrgManager | İhbarı kurum içinde başka birime aktar `{ departmentId }` (üstlendikten sonra da). Reddedilmiş aday yeniden "Değerlendiriliyor" olur; başka kurum üstlendiyse 409 |
-| `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar |
+| `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar; birim `departmentId` ve `departmentName` ile |
 | `POST /api/Candidates/{id}/accept` | OrgManager | Üstlen. Başkası üstlendiyse 409 |
 | `POST /api/Candidates/{id}/reject` | OrgManager | Reddet. Gerekçe en az 10 karakter |
 | `GET /api/Organizations/me/departments` | ikisi | Kurumun birimleri |

@@ -10,6 +10,7 @@ public class RoutingApiTests : IDisposable
 {
     private static readonly Guid Cankaya = Guid.NewGuid();
     private static readonly Guid Buyuksehir = Guid.NewGuid();
+    private static readonly Guid CankayaFen = Guid.NewGuid();
 
     private readonly RoutingApiFactory _factory = new();
 
@@ -17,7 +18,7 @@ public class RoutingApiTests : IDisposable
     {
         _factory.Institution.Responsible = new()
         {
-            new ResponsibleOrganization(Cankaya, "Çankaya Belediyesi", Guid.NewGuid(), "Fen İşleri Müdürlüğü"),
+            new ResponsibleOrganization(Cankaya, "Çankaya Belediyesi", CankayaFen, "Fen İşleri Müdürlüğü"),
             new ResponsibleOrganization(Buyuksehir, "Ankara Büyükşehir Belediyesi", Guid.NewGuid(), "Yol Bakım Dairesi")
         };
     }
@@ -157,6 +158,7 @@ public class RoutingApiTests : IDisposable
         var other = await Mine(Guid.NewGuid());
 
         Assert.Equal("Fen İşleri Müdürlüğü", Assert.Single(cankaya).DepartmentName);
+        Assert.Equal(CankayaFen, cankaya[0].DepartmentId);
         Assert.Equal(reportId, cankaya[0].ReportId);
         Assert.Empty(other);
     }
@@ -514,6 +516,7 @@ public class RoutingApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Temizlik İşleri Müdürlüğü", (await Mine(Cankaya)).Single().DepartmentName);
+        Assert.Equal(CankayaTemizlik, (await Mine(Cankaya)).Single().DepartmentId);
         Assert.Equal("Proposed", (await Mine(Cankaya)).Single().Status);
     }
 
