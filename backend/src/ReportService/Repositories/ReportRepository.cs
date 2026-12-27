@@ -140,6 +140,16 @@ public class ReportRepository : IReportRepository
             .ToListAsync();
     }
 
+    // Havuzdaki bağlı ihbar listesi için; fotoğraf vektörleriyle, izlenmez
+    public async Task<List<Report>> GetLinkedWithImagesAsync(IReadOnlyCollection<Guid> rootReportIds)
+    {
+        return await _reportDbContext.Reports
+            .AsNoTracking()
+            .Include(report => report.Images)
+            .Where(report => report.DuplicateOfReportId != null && rootReportIds.Contains(report.DuplicateOfReportId.Value))
+            .ToListAsync();
+    }
+
     public void AddLinkEvent(ReportLinkEvent linkEvent)
     {
         _reportDbContext.ReportLinkEvents.Add(linkEvent);
