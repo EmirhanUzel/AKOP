@@ -11,7 +11,7 @@ haftalık demoda gösterilen uçtan uca akışı anlatır.
 | InstitutionService | 5102 | InstitutionDb | Kurumlar, birimler, sorumlu kurum eşleşmesi |
 | ReportService | 5103 | ReportDb (PostGIS) | İhbarlar, fotoğraflar, öncelik, il/ilçe, kurum havuzu |
 | RoutingService | 5104 | RoutingDb | İhbarın kurumlara önerilmesi, üstlenme ve ret |
-| WorkOrderService | 5105 | — | Henüz boş iskelet |
+| WorkOrderService | 5105 | WorkOrderDb (`akop_workorder`) | İş emirleri ve işlem geçmişi (veri modeli hazır, uçlar yok) |
 
 Servisler birbirinin veritabanına erişmez; HTTP ile konuşur.
 
