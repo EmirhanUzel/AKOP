@@ -28,6 +28,9 @@ public class PoolReportDto
     // Bu ihbara bağlanmış benzer ihbar sayısı (reportCount - 1)
     public int DuplicateCount { get; set; }
 
+    // Bu sorunu bildiren farklı vatandaş sayısı, ana ihbar dahil; aynı kişinin ihbarları bir kişi sayılır
+    public int ReporterCount { get; set; } = 1;
+
     // Zaman kalırsa: bağlama anındaki mesafe ve benzerlikle doldurulacak
     public List<object> SimilarReports { get; set; } = new();
 }

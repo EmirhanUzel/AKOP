@@ -318,6 +318,7 @@ public class ReportReviewServiceTests
         public Task<Report?> GetForUpdateAsync(Guid reportId) => Task.FromResult(Reports.FirstOrDefault(r => r.Id == reportId));
         public Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId) => Task.FromResult(Reports.Where(r => r.DuplicateOfReportId == rootReportId).ToList());
         public Task<int> CountLinkedAsync(Guid rootReportId) => Task.FromResult(Reports.Count(r => r.DuplicateOfReportId == rootReportId));
+        public Task<Dictionary<Guid, int>> CountReportersAsync(IReadOnlyCollection<Guid> rootReportIds) => throw new NotImplementedException();
         public void AddLinkEvent(ReportLinkEvent linkEvent) => Events.Add(linkEvent);
         public List<ReportCategoryChange> CategoryChanges { get; } = new();
         public void AddCategoryChange(ReportCategoryChange change) => CategoryChanges.Add(change);

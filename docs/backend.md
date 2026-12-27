@@ -164,8 +164,8 @@ python3 backend/scripts/seed_demo.py
 
 | Uç | Açıklama |
 |---|---|
-| `POST /api/Reports` | İhbar oluşturur. Yanıtta `city`, `district`, `priority`, `routing`, bağlandıysa `duplicateOf` |
-| `GET /api/Reports/mine` | Vatandaşın ihbarları; `reportCount`, `priority`, `routing` ile |
+| `POST /api/Reports` | İhbar oluşturur. Yanıtta `city`, `district`, `routing`, bağlandıysa `duplicateOf` |
+| `GET /api/Reports/mine` | Vatandaşın ihbarları; `reportCount` (farklı kişi sayısı) ve `routing` ile. Öncelik vatandaşa dönmez |
 | `GET /api/Reports/{id}` | Tek ihbar; `awaitingInfo` ve `infoRequests` (kurumun soruları ve yanıtlar) ile |
 | `POST /api/Reports/{id}/info-requests/{requestId}/answer` | Ek bilgi talebini yanıtla (multipart: `Answer`, en fazla 3 `Files`) |
 
@@ -173,7 +173,7 @@ python3 backend/scripts/seed_demo.py
 
 | Uç | Rol | Açıklama |
 |---|---|---|
-| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla; `imageUrls`, `awaitingInfo` ile |
+| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla; `imageUrls`, `awaitingInfo`, `reporterCount` ile. "N kişi bildirdi" farklı vatandaşları sayar |
 | `GET /api/Reports/pool/{id}/images/{imageId}` | ikisi | İhbar fotoğrafı (yalnızca kurumun ilindeki ihbarlar) |
 | `POST /api/Reports/{id}/info-requests` | ikisi | Vatandaştan ek bilgi iste `{ question }` (10–500 karakter). Açık talep varsa 409 |
 | `GET /api/Reports/{id}/info-requests` | ikisi | İhbarın ek bilgi talepleri ve yanıtları |
