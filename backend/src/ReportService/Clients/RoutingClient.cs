@@ -84,9 +84,19 @@ public class RoutingClient : IRoutingClient
         return result;
     }
 
+    // Kimliği yalnızca bu kontrol için okunur; RoutingDto'ya (vatandaşa dönen) eklenmez
+    public async Task<Guid?> GetAcceptedOrganizationIdAsync(Guid reportId)
+    {
+        var summaries = await _httpClient.GetFromJsonAsync<List<RouteSummary>>($"internal/routes?reportIds={reportId}");
+
+        return summaries?.FirstOrDefault(summary => summary.ReportId == reportId)?.AcceptedByOrganizationId;
+    }
+
     private class RouteSummary : RoutingDto
     {
         public Guid ReportId { get; set; }
+
+        public Guid? AcceptedByOrganizationId { get; set; }
 
         public RoutingDto ToDto()
         {

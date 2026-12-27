@@ -31,6 +31,6 @@ public class PoolReportDto
     // Bu sorunu bildiren farklı vatandaş sayısı, ana ihbar dahil; aynı kişinin ihbarları bir kişi sayılır
     public int ReporterCount { get; set; } = 1;
 
-    // Zaman kalırsa: bağlama anındaki mesafe ve benzerlikle doldurulacak
-    public List<object> SimilarReports { get; set; } = new();
+    // Bu ihbara bağlı ihbarlar (eskiden yeniye); yalnızca havuzda dolu, inceleme kuyruğunda boş
+    public List<SimilarReportDto> SimilarReports { get; set; } = new();
 }

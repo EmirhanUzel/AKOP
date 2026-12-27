@@ -10,7 +10,7 @@ import 'info_request.dart';
 import 'report_card.dart';
 import 'report_tracking.dart';
 
-/// İhbar detayı: fotoğraflar (kaydırılır), durum, öncelik, süreç, açıklama ve konum.
+/// İhbar detayı: fotoğraflar (kaydırılır), durum, süreç, açıklama ve konum.
 /// Liste ekranındaki [Report] ile hemen açılır; güncel hâli arkadan API'den gelir, aşağı çekince yenilenir.
 class ReportDetailScreen extends ConsumerWidget {
   const ReportDetailScreen({super.key, required Report report}) : _initial = report;
@@ -21,7 +21,6 @@ class ReportDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Yenileme başarısızsa eldeki veri gösterilmeye devam eder
     final report = ref.watch(reportDetailProvider(_initial.id)).value ?? _initial;
-    final priority = report.priority;
     final category = categoryOf(ref.watch(reportCategoriesProvider).value, report.categoryCode);
     final sub = category?.subcategories.where((s) => s.code == report.subcategoryCode).firstOrNull;
     return Scaffold(
@@ -63,19 +62,6 @@ class ReportDetailScreen extends ConsumerWidget {
             if (report.openInfoRequest case final info? when report.stage == ReportStage.awaitingInfo) ...[
               const SizedBox(height: 12),
               OpenInfoRequestCard(reportId: report.id, request: info),
-            ],
-            if (priority != null) ...[
-              const SizedBox(height: 16),
-              Row(children: [PriorityBadge(priority)]),
-              if (priority.reasons.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                const Text('Neden?', style: TextStyle(fontWeight: FontWeight.w600)),
-                for (final reason in priority.reasons)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text('• $reason', style: const TextStyle(color: AppColors.textSecondary)),
-                  ),
-              ],
             ],
             const SizedBox(height: 16),
             const Text('Süreç', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),

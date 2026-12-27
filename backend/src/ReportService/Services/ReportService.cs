@@ -294,7 +294,7 @@ public class ReportService : IReportService
 
     // İki ihbarın fotoğrafları arasındaki en yüksek benzerlik; vektörler normalize olduğu için iç çarpım = kosinüs benzerliği.
     // Taraflardan birinde vektör yoksa null: karar yalnızca konumla verilir
-    private static double? MaxSimilarity(IReadOnlyList<float[]?> ours, IReadOnlyList<float[]> theirs)
+    internal static double? MaxSimilarity(IReadOnlyList<float[]?> ours, IReadOnlyList<float[]> theirs)
     {
         double? best = null;
 
@@ -330,7 +330,7 @@ public class ReportService : IReportService
     }
 
     // İki GPS noktası arası metre (haversine); bellekteki iki nokta için, veritabanı sorgusu gerekmez
-    private static double DistanceMeters(Point a, Point b)
+    internal static double DistanceMeters(Point a, Point b)
     {
         const double earthRadius = 6371000;
         double ToRadians(double degrees) => degrees * Math.PI / 180;
@@ -480,7 +480,7 @@ public class ReportService : IReportService
     }
 
     // Bağlı ihbar ana ihbarın durumunu gösterir; "Çözüldü" hariç: o, kurum bağlı ihbarı da onaylayınca kendi durumuna yazılır
-    private static ReportStatus DisplayedStatus(ReportStatus own, ReportStatus root)
+    internal static ReportStatus DisplayedStatus(ReportStatus own, ReportStatus root)
     {
         return root == ReportStatus.Resolved ? own : root;
     }
@@ -496,6 +496,8 @@ public class ReportService : IReportService
         var rootIds = roots.Select(report => report.Id).ToList();
         var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
         var reporterCounts = await _reportRepository.CountReportersAsync(rootIds);
+        var linked = (await _reportRepository.GetLinkedWithImagesAsync(rootIds))
+            .ToLookup(report => report.DuplicateOfReportId!.Value);
         var awaitingInfo = (await _reportRepository.GetInfoRequestsAsync(rootIds))
             .Where(infoRequest => infoRequest.AnsweredAt == null)
             .Select(infoRequest => infoRequest.ReportId)
@@ -504,8 +506,12 @@ public class ReportService : IReportService
 
         return roots
             .Select(report =>
-                PoolItems.ToDto(report, linkedCounts.GetValueOrDefault(report.Id), reporterCounts.GetValueOrDefault(report.Id, 1),
-                    awaitingInfo.Contains(report.Id), now))
+            {
+                var item = PoolItems.ToDto(report, linkedCounts.GetValueOrDefault(report.Id), reporterCounts.GetValueOrDefault(report.Id, 1),
+                    awaitingInfo.Contains(report.Id), now);
+                item.SimilarReports = PoolItems.SimilarReports(report, linked[report.Id]);
+                return item;
+            })
             .OrderByDescending(report => report.Priority.Score)
             .ThenBy(report => report.CreatedAt)
             .ToList();

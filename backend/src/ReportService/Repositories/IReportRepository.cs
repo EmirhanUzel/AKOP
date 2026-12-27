@@ -21,6 +21,7 @@ public interface IReportRepository
     Task<bool> MarkInProgressAsync(Guid reportId);
     Task<Report?> GetForUpdateAsync(Guid reportId);
     Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId);
+    Task<List<Report>> GetLinkedWithImagesAsync(IReadOnlyCollection<Guid> rootReportIds);
     void AddLinkEvent(ReportLinkEvent linkEvent);
     void AddCategoryChange(ReportCategoryChange change);
     void AddInfoRequest(ReportInfoRequest infoRequest);
