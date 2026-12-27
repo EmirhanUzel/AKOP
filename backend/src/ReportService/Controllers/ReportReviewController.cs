@@ -50,6 +50,13 @@ public class ReportReviewController : ControllerBase
         return Review(reviewer => _reviewService.ChangeCategoryAsync(reportId, dto.CategoryCode, dto.SubcategoryCode, reviewer));
     }
 
+    // Üstlenen kurum işi bitirince ihbarı "Çözüldü" yapar; yalnızca "Devam eden" ihbar çözülebilir
+    [HttpPost("{reportId:guid}/resolve")]
+    public Task<IActionResult> Resolve(Guid reportId)
+    {
+        return Review(reviewer => _reviewService.ResolveAsync(reportId, reviewer));
+    }
+
     private async Task<IActionResult> Review<T>(Func<Reviewer, Task<T>> action)
     {
         var (reviewer, error) = await CurrentOrganization.ResolveAsync(this, _organizationClient);
@@ -66,6 +73,10 @@ public class ReportReviewController : ControllerBase
         catch (KeyNotFoundException exception)
         {
             return NotFound(exception.Message);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, exception.Message);
         }
         catch (ArgumentException exception)
         {

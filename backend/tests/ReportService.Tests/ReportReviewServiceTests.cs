@@ -255,6 +255,65 @@ public class ReportReviewServiceTests
         Assert.Empty(_routing.Rerouted);
     }
 
+    [Fact]
+    public async Task Resolve_AcceptedByOwnOrganization_ResolvesRootOnly()
+    {
+        var root = Add(status: ReportStatus.InProgress);
+        var linked = Add(rootId: root.Id, status: ReportStatus.Pending);
+        _routing.AcceptedBy = Ankara.OrganizationId;
+
+        var result = await _service.ResolveAsync(root.Id, Ankara);
+
+        Assert.Equal("Resolved", result.Status);
+        Assert.Equal(ReportStatus.Resolved, root.Status);
+        Assert.Equal(ReportStatus.Pending, linked.Status);
+        Assert.Equal(1, _repository.Saves);
+    }
+
+    [Fact]
+    public async Task Resolve_AcceptedByAnotherOrganization_IsForbidden()
+    {
+        var report = Add(status: ReportStatus.InProgress);
+        _routing.AcceptedBy = Guid.NewGuid();
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.ResolveAsync(report.Id, Ankara));
+        Assert.Equal(ReportStatus.InProgress, report.Status);
+    }
+
+    [Theory]
+    [InlineData(ReportStatus.Pending)]
+    [InlineData(ReportStatus.Resolved)]
+    public async Task Resolve_NotInProgress_IsConflict(ReportStatus status)
+    {
+        var report = Add(status: status);
+        _routing.AcceptedBy = Ankara.OrganizationId;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ResolveAsync(report.Id, Ankara));
+        Assert.Equal(0, _repository.Saves);
+    }
+
+    [Fact]
+    public async Task Resolve_LinkedOrOtherCity_IsRejected()
+    {
+        var root = Add(status: ReportStatus.InProgress);
+        var linked = Add(rootId: root.Id, status: ReportStatus.InProgress);
+        var izmir = Add(city: "İzmir", status: ReportStatus.InProgress);
+        _routing.AcceptedBy = Ankara.OrganizationId;
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.ResolveAsync(linked.Id, Ankara));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.ResolveAsync(izmir.Id, Ankara));
+    }
+
+    [Fact]
+    public async Task Resolve_RoutingDown_DoesNotResolve()
+    {
+        var report = Add(status: ReportStatus.InProgress);
+        _routing.RouteFails = true;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => _service.ResolveAsync(report.Id, Ankara));
+        Assert.Equal(ReportStatus.InProgress, report.Status);
+    }
+
     private class FakeRoutingClient : IRoutingClient
     {
         public List<Guid> Withdrawn { get; } = new();
@@ -306,6 +365,18 @@ public class ReportReviewServiceTests
 
         public Task<Dictionary<Guid, RoutingDto>> GetSummariesAsync(IReadOnlyCollection<Guid> reportIds)
             => Task.FromResult(new Dictionary<Guid, RoutingDto>());
+
+        public Guid? AcceptedBy { get; set; }
+
+        public Task<Guid?> GetAcceptedOrganizationIdAsync(Guid reportId)
+        {
+            if (RouteFails)
+            {
+                throw new HttpRequestException("kapalı");
+            }
+
+            return Task.FromResult(AcceptedBy);
+        }
     }
 
     // Yalnızca inceleme servisinin kullandığı üyeler; gerisi testte çağrılmaz
