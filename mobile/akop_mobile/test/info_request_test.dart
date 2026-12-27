@@ -35,7 +35,6 @@ Report _report({
       status: status,
       createdAt: DateTime(2026, 12, 17),
       locationText: 'Çankaya, Ankara',
-      priority: const ReportPriority(level: PriorityLevel.high, label: 'Yüksek'),
       routing: state == null ? null : ReportRouting(state: state),
       infoRequests: info,
     );

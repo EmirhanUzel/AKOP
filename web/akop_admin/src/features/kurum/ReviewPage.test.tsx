@@ -49,7 +49,7 @@ function setup(routes: Parameters<typeof mockFetch>[0] = {}) {
     ...tools,
     ...routes,
   })
-  render(<ReviewPage token="t" />)
+  render(<ReviewPage token="t" unit="Fen İşleri Müdürlüğü" />)
 }
 
 const open = async (title: RegExp) => fireEvent.click(await screen.findByRole('button', { name: title }))
@@ -69,6 +69,13 @@ describe('manuel inceleme', () => {
     expect(titles()).toEqual(['Çukur', 'Yol çökmesi'])
     fireEvent.click(screen.getByRole('button', { name: 'Yönlendirilemedi (1)' }))
     expect(titles()).toEqual(['Yol çökmesi'])
+  })
+
+  it('başka birimin ihbarı bu birimin incelemesinde görünmez', async () => {
+    candidates = [{ ...candidates[0], departmentName: 'Temizlik İşleri Müdürlüğü' }]
+    setup()
+    expect(await screen.findByRole('button', { name: 'Tümü (1)' })).toBeTruthy()
+    expect(document.querySelector('.pool-item-title')?.textContent).toBe('Yol çökmesi')
   })
 
   it('servis kapalıysa sunucunun mesajını gösterir', async () => {
