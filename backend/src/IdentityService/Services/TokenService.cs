@@ -61,6 +61,18 @@ public class TokenService
         }
 
 
+        // Birim hesabıysa birimi de ekle; servisler birim süzgecini istemciden değil buradan yapar
+        if (user.DepartmentId.HasValue)
+        {
+            claims.Add(
+                new Claim(
+                    "departmentId",
+                    user.DepartmentId.Value.ToString()
+                )
+            );
+        }
+
+
         // 4. Gizli anahtarı JWT imzalama için hazırla
         var securityKey = new SymmetricSecurityKey(
             Encoding.UTF8.GetBytes(key)
