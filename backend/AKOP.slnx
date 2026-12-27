@@ -10,5 +10,6 @@
     <Project Path="tests/RoutingService.Tests/RoutingService.Tests.csproj" />
     <Project Path="tests/InstitutionService.Tests/InstitutionService.Tests.csproj" />
     <Project Path="tests/ReportService.Tests/ReportService.Tests.csproj" />
+    <Project Path="tests/WorkOrderService.Tests/WorkOrderService.Tests.csproj" />
   </Folder>
 </Solution>
