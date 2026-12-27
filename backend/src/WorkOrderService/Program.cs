@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
+using WorkOrderService.Clients;
 using WorkOrderService.Constants;
 using WorkOrderService.Data;
 using WorkOrderService.Repositories;
@@ -24,6 +25,28 @@ builder.Services.AddDbContext<WorkOrderDbContext>(options =>
 
 builder.Services.AddScoped<IWorkOrderRepository, WorkOrderRepository>();
 builder.Services.AddScoped<IWorkOrderService, WorkOrderManagementService>();
+
+// Diğer servisler: ihbarı kimin üstlendiği (Routing), iş bitince ihbarı çözme (Report), kurumun saha personeli (Identity)
+builder.Services.AddTransient<ServiceKeyHandler>();
+
+builder.Services.AddHttpClient<IRoutingClient, RoutingClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:RoutingService"] ?? "http://localhost:5104/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+}).AddHttpMessageHandler<ServiceKeyHandler>();
+
+builder.Services.AddHttpClient<IReportClient, ReportClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:ReportService"] ?? "http://localhost:5103/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+}).AddHttpMessageHandler<ServiceKeyHandler>();
+
+// Kullanıcının JWT'si iletilir; servis anahtarı gönderilmez
+builder.Services.AddHttpClient<IIdentityClient, IdentityClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:IdentityService"] ?? "http://localhost:5101/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // JWT: diğer servislerle aynı anahtar, yayıncı ve hedef (User Secrets: Jwt:Key, Jwt:Issuer, Jwt:Audience)
 var jwtKey = builder.Configuration["Jwt:Key"]

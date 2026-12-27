@@ -394,6 +394,35 @@ public class ReportReviewServiceTests
             () => _service.AssignAsync(report.Id, new DepartmentInfo(Guid.NewGuid(), "Fen İşleri"), AnkaraManager));
     }
 
+    [Fact]
+    public async Task ResolveByWorkOrder_AcceptingDepartment_ResolvesGroup_AndIsIdempotent()
+    {
+        var root = Add(status: ReportStatus.InProgress);
+        var linked = Add(rootId: root.Id, status: ReportStatus.InProgress);
+        _routing.AcceptedBy = Ankara.OrganizationId;
+
+        await _service.ResolveByWorkOrderAsync(root.Id, Ankara.OrganizationId, Ankara.DepartmentId!.Value);
+        var again = await _service.ResolveByWorkOrderAsync(root.Id, Ankara.OrganizationId, Ankara.DepartmentId!.Value);
+
+        Assert.Equal("Resolved", again.Status);
+        Assert.Equal(ReportStatus.Resolved, linked.Status);
+        Assert.Equal(1, _repository.Saves);
+    }
+
+    [Fact]
+    public async Task ResolveByWorkOrder_OtherDepartmentOrPending_IsRejected()
+    {
+        var report = Add(status: ReportStatus.InProgress);
+        var pending = Add();
+        _routing.AcceptedBy = Ankara.OrganizationId;
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => _service.ResolveByWorkOrderAsync(report.Id, Ankara.OrganizationId, Guid.NewGuid()));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.ResolveByWorkOrderAsync(pending.Id, Ankara.OrganizationId, Ankara.DepartmentId!.Value));
+        Assert.Equal(ReportStatus.InProgress, report.Status);
+    }
+
     internal class FakeRoutingClient : IRoutingClient
     {
         private readonly Reviewer _department;

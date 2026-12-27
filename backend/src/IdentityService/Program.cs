@@ -143,6 +143,15 @@ builder.Services.AddAuthorization(options =>
             policy.RequireClaim("institutionId");
         }
     );
+
+    options.AddPolicy(
+        AuthorizationPolicyNames.OrganizationStaffReader,
+        policy =>
+        {
+            policy.RequireRole(RoleNames.OrgManager, RoleNames.DepartmentManager);
+            policy.RequireClaim("institutionId");
+        }
+    );
 });
 
 

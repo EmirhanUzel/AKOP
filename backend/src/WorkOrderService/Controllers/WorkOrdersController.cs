@@ -57,7 +57,7 @@ public class WorkOrdersController : ControllerBase
     [Authorize(Policy = AuthorizationPolicyNames.DepartmentManagerOnly)]
     public Task<IActionResult> Assign(Guid workOrderId, [FromBody] AssignWorkOrderDto dto)
     {
-        return Handle(async actor => Ok(await _workOrderService.AssignAsync(workOrderId, dto, actor)));
+        return Handle(async actor => Ok(await _workOrderService.AssignAsync(workOrderId, dto, actor, Request.Headers.Authorization.ToString())));
     }
 
     [HttpPost("{workOrderId:guid}/comments")]
@@ -95,6 +95,10 @@ public class WorkOrdersController : ControllerBase
         catch (InvalidOperationException exception)
         {
             return Conflict(exception.Message);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "İhbar, yönlendirme ya da kullanıcı servisine ulaşılamadı.");
         }
     }
 }
