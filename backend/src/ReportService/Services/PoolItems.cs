@@ -41,4 +41,31 @@ public static class PoolItems
     {
         return ToDto<PoolReportDto>(report, duplicateCount, awaitingInfo, now);
     }
+
+    // Mesafe ve benzerlik okurken hesaplanır: elle birleştirilen ihbarlar için de dolu olur, kayıt gerekmez
+    public static List<SimilarReportDto> SimilarReports(Report root, IEnumerable<Report> linked)
+    {
+        var rootEmbeddings = root.Images
+            .Select(image => image.Embedding)
+            .OfType<float[]>()
+            .ToList();
+
+        return linked
+            .OrderBy(report => report.CreatedAt)
+            .Select(report =>
+            {
+                var similarity = ReportService.MaxSimilarity(report.Images.Select(image => image.Embedding).ToList(), rootEmbeddings);
+
+                return new SimilarReportDto
+                {
+                    Id = report.Id,
+                    Title = report.Title,
+                    Status = ReportService.DisplayedStatus(report.Status, root.Status).ToString(),
+                    CreatedAt = report.CreatedAt,
+                    DistanceMeters = (int)Math.Round(ReportService.DistanceMeters(report.Location, root.Location)),
+                    Similarity = similarity == null ? null : Math.Round(Math.Clamp(similarity.Value, 0, 1), 2)
+                };
+            })
+            .ToList();
+    }
 }

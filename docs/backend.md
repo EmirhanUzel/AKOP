@@ -173,7 +173,7 @@ python3 backend/scripts/seed_demo.py
 
 | Uç | Rol | Açıklama |
 |---|---|---|
-| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla; `imageUrls`, `awaitingInfo` ile |
+| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla; `imageUrls`, `awaitingInfo` ve bağlı ihbarlar (`similarReports`: id, title, status, createdAt, distanceMeters, similarity) ile |
 | `GET /api/Reports/pool/{id}/images/{imageId}` | ikisi | İhbar fotoğrafı (yalnızca kurumun ilindeki ihbarlar) |
 | `POST /api/Reports/{id}/info-requests` | ikisi | Vatandaştan ek bilgi iste `{ question }` (10–500 karakter). Açık talep varsa 409 |
 | `GET /api/Reports/{id}/info-requests` | ikisi | İhbarın ek bilgi talepleri ve yanıtları |
@@ -212,7 +212,6 @@ ağırlıklar `ReportService/Priority/PriorityCalculator.cs` başında. Seviyele
 - RoutingService ya da InstitutionService kapalıyken gelen ihbar kendiliğinden yeniden
   yönlendirilmez; `/internal/routes` idempotent olduğu için sonradan çağrılabilir.
 - Eski ihbarların il/ilçesi boş; havuzda görünmezler.
-- Havuzda benzer ihbar listesi (`similarReports`) henüz boş.
 - Ek bilgi talebi ve birleştirme kurumun ilindeki her ihbarda yapılabilir; kurumun o ihbarın
   adayı olması şartı yok (havuzla aynı kapsam).
 - Ek bilgi talebinde bildirim yok; mobil uygulama ihbar detayını yenileyince görür.
