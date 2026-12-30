@@ -12,6 +12,7 @@ import {
   type PoolReport,
 } from './pool'
 import ReportMap from './ReportMap'
+import ReportWorkOrder from '../work_orders/ReportWorkOrder'
 import ReviewTools from './ReviewTools'
 import './PoolPage.css'
 
@@ -36,7 +37,7 @@ export default function ReportDetail({
 }: {
   report: PoolReport
   token: string
-  /** Kurumun genel görünümü: karar ve düzeltme birimindir, burada yalnızca birime yönlendirilir. */
+  /** Kurum hesabı: karar ve düzeltme birimindir, burada yalnızca birime dağıtılır. */
   oversight?: boolean
   /** Üstlen/Reddet sonrası ihbarın yeni hâli. */
   onChange: (change: (r: PoolReport) => PoolReport) => void
@@ -209,10 +210,12 @@ function Decision({
 
   const resolve = () => decide(() => resolveReport(token, r.id), (x) => ({ ...x, status: 'Resolved' }))
 
+  const who = oversight ? candidate.departmentName : 'Biriminiz'
   if (candidate.status === 'Accepted') {
     return (
       <div className="pool-decide">
-        <p className="pool-decision pool-decision-ok" role="status">Kurumunuz bu ihbarı {r.status === 'Resolved' ? 'çözdü' : 'üstlendi'}.</p>
+        <p className="pool-decision pool-decision-ok" role="status">{who} bu ihbarı {r.status === 'Resolved' ? 'çözdü' : 'üstlendi'}.</p>
+        {!oversight && <ReportWorkOrder report={r} token={token} />}
         {error && <p className="org-form-error" role="alert">{error}</p>}
         {!oversight && r.status === 'InProgress' && (
           <button type="button" className="org-primary" disabled={busy} onClick={resolve}>{busy ? 'Gönderiliyor…' : 'Çözüldü'}</button>
@@ -220,7 +223,7 @@ function Decision({
       </div>
     )
   }
-  if (candidate.status === 'Rejected') return <p className="pool-decision" role="status">Bu ihbarı reddettiniz.</p>
+  if (candidate.status === 'Rejected') return <p className="pool-decision" role="status">{who} bu ihbarı reddetti.</p>
   if (candidate.status === 'Withdrawn') {
     return <p className="pool-decision" role="status">Bu ihbar artık kurumunuza yönlendirilmiyor (kategorisi düzeltildi).</p>
   }

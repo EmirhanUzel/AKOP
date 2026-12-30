@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import App from '../../App'
 import { mockFetch } from '../../test/mockFetch'
@@ -7,14 +7,17 @@ import WorkOrdersPage from './WorkOrdersPage'
 
 const LIST = 'GET /workorder/api/WorkOrders'
 const DETAIL = `${LIST}/w1`
+const STAFF = 'GET /identity/api/Users/my-institution/field-staff'
 const DEPARTMENTS = 'GET /institution/api/Organizations/me/departments'
 
 const order = (over: Partial<WorkOrder> = {}): WorkOrder => ({
-  id: 'w1', reportId: 'r1', departmentId: 'd1', title: 'Çukur onarımı', description: null, status: 'Assigned', assignedToName: 'Mehmet Demir',
+  id: 'w1', reportId: 'r1', departmentId: 'd1', title: 'Çukur onarımı', description: null, status: 'Assigned', assignedToUserId: 's1', assignedToName: 'Mehmet Demir',
   dueAt: null, isOverdue: false, createdAt: '2026-12-27T09:00:00Z', updatedAt: '2026-12-27T09:00:00Z', closedAt: null,
   nextStatuses: ['InProgress', 'Created', 'Cancelled'], events: [], ...over,
 })
-const second = order({ id: 'w2', title: 'Kaldırım tamiri', status: 'Created', assignedToName: null, isOverdue: true, nextStatuses: ['Assigned', 'Cancelled'] })
+const second = order({ id: 'w2', title: 'Kaldırım tamiri', status: 'Created', assignedToUserId: null, assignedToName: null, isOverdue: true, nextStatuses: ['Assigned', 'Cancelled'] })
+
+const staff = { json: [{ id: 's1', fullName: 'Mehmet Demir', email: 'mehmet@akop.test' }, { id: 's2', fullName: 'Ayşe Kaya', email: 'ayse@akop.test' }] }
 
 const openOrder = async (title: string) => fireEvent.click(await screen.findByRole('button', { name: new RegExp(title) }))
 
@@ -49,6 +52,7 @@ describe('iş emirleri', () => {
   it('birim işi başlatır; düğmeler sunucunun yeni geçişlerine göre değişir', async () => {
     let current = order()
     const fetchMock = mockFetch({
+      [STAFF]: staff,
       [LIST]: () => ({ json: [current] }),
       [DETAIL]: () => ({ json: current }),
       'POST /workorder/api/WorkOrders/w1/status': () => {
@@ -68,6 +72,7 @@ describe('iş emirleri', () => {
   it('bekletme neden ister; sunucunun reddi gösterilir', async () => {
     const working = order({ status: 'InProgress', nextStatuses: ['Completed', 'OnHold'] })
     const fetchMock = mockFetch({
+      [STAFF]: staff,
       [LIST]: { json: [working] },
       [DETAIL]: { json: working },
       'POST /workorder/api/WorkOrders/w1/status': { status: 409, text: 'İş emri bu duruma geçemez.' },
@@ -85,8 +90,31 @@ describe('iş emirleri', () => {
     expect(JSON.parse(post[1]!.body as string)).toEqual({ status: 'OnHold', note: 'Malzeme bekleniyor' })
   })
 
-  it('personel gerektiren ve personeli bırakan geçişler gösterilmez', async () => {
-    mockFetch({ [LIST]: { json: [order(), second] }, [DETAIL]: { json: order() }, [`${LIST}/w2`]: { json: second } })
+  it('personel atanır: listeden seçilir, seçili kişi yeniden önerilmez', async () => {
+    let current = second
+    const fetchMock = mockFetch({
+      [STAFF]: staff,
+      [LIST]: () => ({ json: [current] }),
+      [`${LIST}/w2`]: () => ({ json: current }),
+      'POST /workorder/api/WorkOrders/w2/assign': () => {
+        current = { ...second, status: 'Assigned', assignedToUserId: 's2', assignedToName: 'Ayşe Kaya' }
+        return { json: current }
+      },
+    })
+    render(<WorkOrdersPage token="t" canEdit />)
+    await openOrder('Kaldırım tamiri')
+    await screen.findByRole('option', { name: 'Ayşe Kaya' })
+    fireEvent.change(screen.getByLabelText('Personel ata'), { target: { value: 's2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ata' }))
+
+    const select = await screen.findByLabelText('Personeli değiştir') as HTMLSelectElement
+    expect([...select.options].map((o) => o.text)).toEqual(['Personel seçin', 'Mehmet Demir'])
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ userId: 's2' })
+  })
+
+  it('personel gerektiren ve personeli bırakan geçişler düğme olmaz', async () => {
+    mockFetch({ [STAFF]: staff, [LIST]: { json: [order(), second] }, [DETAIL]: { json: order() }, [`${LIST}/w2`]: { json: second } })
     render(<WorkOrdersPage token="t" canEdit />)
     await openOrder('Kaldırım tamiri')
     expect(screen.getByRole('button', { name: 'İptal et…' })).toBeTruthy()
@@ -96,15 +124,27 @@ describe('iş emirleri', () => {
     expect(screen.queryByRole('button', { name: 'Oluşturuldu' })).toBeNull()
   })
 
-  it('birim hesabı kurum sayfasından girer ve yalnızca iş emirlerini görür', async () => {
-    mockFetch({ 'POST /identity/api/Auth/login': { json: { accessToken: 'b', role: 'DepartmentManager' } }, [LIST]: { json: [] } })
+  it('birim hesabı kurum sayfasından girer, kendi biriminin panelini görür', async () => {
+    mockFetch({
+      'POST /identity/api/Auth/login': { json: { accessToken: 'b', role: 'DepartmentManager' } },
+      'GET /identity/api/Users/me': { json: { departmentId: 'd1' } },
+      'GET /institution/api/Organizations/me': { json: { name: 'Çankaya Belediyesi', createdAt: '2026-10-30T10:00:00Z' } },
+      [DEPARTMENTS]: { json: [{ id: 'd1', name: 'Fen İşleri', categoryCodes: [] }] },
+      'GET /report/api/Reports/pool': { json: [] },
+      'GET /report/api/Reports/categories': { json: [] },
+      'GET /routing/api/Candidates/mine': { json: [] },
+      [LIST]: { json: [] },
+    })
     render(<App />)
     fireEvent.change(screen.getByLabelText('E-posta'), { target: { value: 'fen@akop.test' } })
     fireEvent.change(screen.getByLabelText('Şifre'), { target: { value: 'Gizli123!' } })
     fireEvent.click(screen.getByRole('button', { name: 'Giriş yap' }))
 
+    expect(await screen.findByText('Bu birime henüz ihbar yönlendirilmedi.')).toBeTruthy()
+    expect(screen.getByText('Fen İşleri')).toBeTruthy()
+    const nav = screen.getByRole('navigation', { name: 'Yönetim bölümleri' })
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Özet', 'İhbarlar', 'İnceleme', 'İş emirleri'])
+    fireEvent.click(within(nav).getByRole('button', { name: 'İş emirleri' }))
     expect(await screen.findByText('Henüz iş emri yok.')).toBeTruthy()
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('İş emirleri'))
-    expect(screen.queryByRole('button', { name: 'İhbar havuzu' })).toBeNull()
   })
 })

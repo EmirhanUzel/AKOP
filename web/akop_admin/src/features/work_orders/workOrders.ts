@@ -1,4 +1,4 @@
-import { request, WORK_ORDER_API } from '../../core/api/http'
+import { IDENTITY_API, request, WORK_ORDER_API } from '../../core/api/http'
 
 export type WorkOrderStatus = 'Created' | 'Assigned' | 'InProgress' | 'OnHold' | 'Completed' | 'Cancelled'
 
@@ -19,6 +19,7 @@ export type WorkOrder = {
   title: string
   description: string | null
   status: WorkOrderStatus
+  assignedToUserId: string | null
   assignedToName: string | null
   dueAt: string | null
   isOverdue: boolean
@@ -39,6 +40,13 @@ export const WORK_STATUS_LABEL: Record<WorkOrderStatus, string> = {
   Cancelled: 'İptal',
 }
 
+export const isClosed = (o: WorkOrder) => o.status === 'Completed' || o.status === 'Cancelled'
+
+/** Kurumun saha personeli; iş emrine atanacak kişiler. */
+export type FieldStaff = { id: string; fullName: string; email: string }
+
+export const TITLE_MAX_LENGTH = 200
+export const DESCRIPTION_MAX_LENGTH = 2000
 export const NOTE_MAX_LENGTH = 1000
 
 /** Sunucu bu durumlara geçişte neden ister. */
@@ -54,10 +62,7 @@ export function moveLabel(from: WorkOrderStatus, to: WorkOrderStatus): string {
   return WORK_STATUS_LABEL[to]
 }
 
-/**
- * Panelde gösterilecek geçişler.
- * shortcut: personel atama ekranı yok (personel listesi ucu bekleniyor); atama gerektiren ve personeli bırakan geçişler gizlenir
- */
+/** Durum düğmesi olan geçişler. Atama kendi formundan yapılır; personeli bırakan geçiş yerine personel değiştirilir. */
 export const moves = (o: WorkOrder) => o.nextStatuses.filter((s) => s !== 'Created' && (s !== 'Assigned' || o.status !== 'Created'))
 
 export function eventText(e: WorkOrderEvent): string {
@@ -70,6 +75,19 @@ export function eventText(e: WorkOrderEvent): string {
 export const fetchWorkOrders = (token: string) => request<WorkOrder[]>(`${WORK_ORDER_API}/WorkOrders`, {}, token)
 
 export const fetchWorkOrder = (token: string, id: string) => request<WorkOrder>(`${WORK_ORDER_API}/WorkOrders/${id}`, {}, token)
+
+/** İhbarın iş emirleri; en çok biri açıktır. */
+export const fetchReportWorkOrders = (token: string, reportId: string) =>
+  request<WorkOrder[]>(`${WORK_ORDER_API}/WorkOrders?reportId=${reportId}`, {}, token)
+
+export const createWorkOrder = (token: string, body: { reportId: string; title: string; description: string | null; dueAt: string | null }) =>
+  request<WorkOrder>(`${WORK_ORDER_API}/WorkOrders`, { method: 'POST', body: JSON.stringify(body) }, token)
+
+export const fetchFieldStaff = (token: string) => request<FieldStaff[]>(`${IDENTITY_API}/Users/my-institution/field-staff`, {}, token)
+
+export async function assignWorkOrder(token: string, id: string, userId: string): Promise<void> {
+  await request(`${WORK_ORDER_API}/WorkOrders/${id}/assign`, { method: 'POST', body: JSON.stringify({ userId }) }, token)
+}
 
 export async function changeWorkStatus(token: string, id: string, status: WorkOrderStatus, note?: string): Promise<void> {
   await request(`${WORK_ORDER_API}/WorkOrders/${id}/status`, { method: 'POST', body: JSON.stringify({ status, note }) }, token)

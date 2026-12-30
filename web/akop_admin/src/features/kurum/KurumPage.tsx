@@ -3,9 +3,11 @@ import { useLive } from '../../core/api/useLive'
 import { openTab, openUnit, useUrlParam } from '../../core/urlParams'
 import AdminLayout from '../../shared/components/AdminLayout'
 import LoadError from '../../shared/components/LoadError'
+import { fetchOwnDepartmentName } from './departments'
 import DepartmentsSection from './DepartmentsSection'
 import PoolPage from './PoolPage'
 import ReviewPage from './ReviewPage'
+import StaffSection from './StaffSection'
 import SummaryPage from './SummaryPage'
 import WorkOrdersPage from '../work_orders/WorkOrdersPage'
 import '../organizations/OrganizationsPage.css'
@@ -24,36 +26,52 @@ type KurumTab = 'summary' | 'pool' | 'review' | 'orders' | 'org'
 
 type Tab = { id: KurumTab; label: string }
 
-/** Kurumun genel görünümü: birimleri izler ve ihbarı birime yönlendirir; ihbar üzerindeki işlemler birimdedir. */
+/** Kurum hesabı: birimleri izler ve ihbarı birime dağıtır; ihbar üzerindeki işlemler birimdedir. */
 const ORG_TABS: Tab[] = [
   { id: 'summary', label: 'Özet' },
   { id: 'pool', label: 'İhbar havuzu' },
+  { id: 'review', label: 'İnceleme' },
   { id: 'orders', label: 'İş emirleri' },
   { id: 'org', label: 'Kurumum' },
 ]
 
-const UNIT_TABS: Tab[] = [
+/** Kurum hesabının açtığı birim sayfası; yalnızca izlenir. */
+const WATCH_TABS: Tab[] = [
   { id: 'summary', label: 'Özet' },
   { id: 'pool', label: 'İhbarlar' },
+]
+
+const DEPARTMENT_TABS: Tab[] = [
+  ...WATCH_TABS,
   { id: 'review', label: 'İnceleme' },
+  { id: 'orders', label: 'İş emirleri' },
 ]
 
 const initials = (name: string) => name.split(' ').slice(0, 2).map((w) => w[0]).join('')
 
 /**
- * Kurum paneli: kurumun genel görünümü ve adreste ?birim= varsa o birimin sayfası.
- * shortcut: birimlerin kendi hesabı yok, sayfayı kurum hesabı açar; backend birim hesabı verince girişe göre seçilmeli
+ * Kurum paneli. [department] ise birim hesabıdır: kendi ihbarları üzerinde işlem yapar. Değilse kurum hesabıdır:
+ * dağıtır ve izler, adreste ?birim= varsa o birimin sayfasını açar.
  */
-export default function KurumPage({ token, onSignOut }: { token: string; onSignOut: () => void }) {
+export default function KurumPage({ token, department = false, onSignOut }: { token: string; department?: boolean; onSignOut: () => void }) {
   const param = useUrlParam('sekme')
-  const unit = useUrlParam('birim')
-  const tabs = unit ? UNIT_TABS : ORG_TABS
-  const tab = tabs.find((t) => t.id === param)?.id ?? 'summary'
+  const watched = useUrlParam('birim')
   const { data: org, error, refetch } = useLive(
     ['org'],
-    () => request<Organization>(`${INSTITUTION_API}/Organizations/me`, {}, token),
+    async () => {
+      const [organization, ownUnit] = await Promise.all([
+        request<Organization>(`${INSTITUTION_API}/Organizations/me`, {}, token),
+        department ? fetchOwnDepartmentName(token) : '',
+      ])
+      return { ...organization, ownUnit }
+    },
     onSignOut,
   )
+  const unit = department ? (org?.ownUnit ?? '') : watched
+  const tabs = department ? DEPARTMENT_TABS : unit ? WATCH_TABS : ORG_TABS
+  const tab = tabs.find((t) => t.id === param)?.id ?? 'summary'
+  // Birim hesabında sayfalar birimin adı bilinmeden açılmaz
+  const ready = !department || !!unit
 
   return (
     <AdminLayout
@@ -65,16 +83,17 @@ export default function KurumPage({ token, onSignOut }: { token: string; onSignO
       title={tab === 'review' ? 'İnceleme bekleyen ihbarlar' : tabs.find((t) => t.id === tab)!.label}
       org={unit || org?.name}
     >
-      {unit && (
+      {!ready && (error ? <LoadError message={error.message} onRetry={refetch} /> : <p className="org-note">Yükleniyor…</p>)}
+      {!department && unit && (
         <div className="kurum-unit">
-          <p><strong>{unit}</strong> biriminin sayfasındasınız.</p>
+          <p><strong>{unit}</strong> biriminin sayfasını izliyorsunuz.</p>
           <button type="button" className="org-secondary" onClick={() => openUnit('')}>Kurum görünümüne dön</button>
         </div>
       )}
-      {tab === 'summary' && <SummaryPage key={unit} token={token} unit={unit} onSignOut={onSignOut} />}
-      {tab === 'pool' && <PoolPage key={unit} token={token} unit={unit} onSignOut={onSignOut} />}
-      {tab === 'review' && <ReviewPage key={unit} token={token} unit={unit} onSignOut={onSignOut} />}
-      {tab === 'orders' && <WorkOrdersPage token={token} onSignOut={onSignOut} />}
+      {ready && tab === 'summary' && <SummaryPage key={unit} token={token} unit={unit} oversight={!department} onSignOut={onSignOut} />}
+      {ready && tab === 'pool' && <PoolPage key={unit} token={token} unit={unit} oversight={!department} onSignOut={onSignOut} />}
+      {ready && tab === 'review' && <ReviewPage key={unit} token={token} unit={unit} onSignOut={onSignOut} />}
+      {ready && tab === 'orders' && <WorkOrdersPage token={token} canEdit={department} onSignOut={onSignOut} />}
       {tab === 'org' && (
         <section className="org-card kurum-head" aria-labelledby="kurum-title">
           <span className="kurum-initials" aria-hidden="true">{org ? initials(org.name) : ''}</span>
@@ -95,6 +114,7 @@ export default function KurumPage({ token, onSignOut }: { token: string; onSignO
         </section>
       )}
       {tab === 'org' && <DepartmentsSection token={token} onSignOut={onSignOut} />}
+      {tab === 'org' && <StaffSection token={token} onSignOut={onSignOut} />}
     </AdminLayout>
   )
 }

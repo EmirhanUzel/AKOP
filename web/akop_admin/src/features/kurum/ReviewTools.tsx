@@ -3,8 +3,9 @@ import { useLive } from '../../core/api/useLive'
 import LoadError from '../../shared/components/LoadError'
 import AuthPhoto from './AuthPhoto'
 import type { Department } from './departments'
-import { relativeTime, type Candidate, type Category, type PoolReport } from './pool'
+import { relativeTime, type Category, type PoolReport } from './pool'
 import {
+  assignReport,
   changeCategory,
   changeDepartment,
   fetchReviewTools,
@@ -19,7 +20,7 @@ import './ReviewPage.css'
 
 type Props = { report: PoolReport; token: string; oversight?: boolean; onReviewed: (message: string) => void }
 
-/** İhbar ayrıntısındaki inceleme işlemleri: ek bilgi talebi, kategori ve birim değiştirme. [oversight] ise yalnızca birime yönlendirme. */
+/** İhbar ayrıntısındaki inceleme işlemleri. Birim ek bilgi ister ve kategoriyi düzeltir; kurum hesabı ([oversight]) ihbarı birime dağıtır. */
 export default function ReviewTools({ report: r, token, oversight = false, onReviewed }: Props) {
   const { data, error, refetch, setData } = useLive(['review-tools', r.id], () => fetchReviewTools(token, r.id))
 
@@ -32,24 +33,27 @@ export default function ReviewTools({ report: r, token, oversight = false, onRev
   const awaiting = infoRequests.some((i) => i.status === 'Open')
   const ownCandidate = r.candidate && (r.candidate.status === 'Proposed' || r.candidate.status === 'Accepted') ? r.candidate : null
 
-  const departmentForm = ownCandidate && departments.some((d) => d.name !== ownCandidate.departmentName) && (
-    <DepartmentForm
-      key={ownCandidate.departmentName}
-      candidate={ownCandidate}
-      departments={departments}
-      submitLabel={oversight ? 'Yönlendir' : 'Birimi kaydet'}
-      onSave={async (department) => {
-        await changeDepartment(token, ownCandidate.id, department.id)
-        onReviewed(`İhbar ${department.name} birimine aktarıldı.`)
-      }}
-    />
-  )
-
   if (oversight) {
+    // Başka kurum üstlendiyse (Closed) ihbar artık dağıtılamaz
+    const assignable = !ownCandidate && r.status === 'Pending' && r.candidate?.status !== 'Closed'
+    const choices = departments.filter((d) => d.name !== ownCandidate?.departmentName)
     return (
       <div className="review-tools review-route">
-        {open && departmentForm && <h3>Birime yönlendir</h3>}
-        {open && departmentForm}
+        {open && (ownCandidate || assignable) && choices.length > 0 && (
+          <>
+            <h3>{ownCandidate ? 'Birime yönlendir' : 'Birime ata'}</h3>
+            <DepartmentForm
+              key={ownCandidate?.departmentName}
+              current={ownCandidate?.departmentName}
+              departments={choices}
+              onSave={async (department) => {
+                if (ownCandidate) await changeDepartment(token, ownCandidate.id, department.id)
+                else await assignReport(token, r.id, department.id)
+                onReviewed(`İhbar ${department.name} birimine ${ownCandidate ? 'aktarıldı' : 'atandı'}.`)
+              }}
+            />
+          </>
+        )}
         {infoRequests.length > 0 && <InfoHistory items={infoRequests} token={token} />}
       </div>
     )
@@ -59,7 +63,8 @@ export default function ReviewTools({ report: r, token, oversight = false, onRev
     <div className="review-tools">
       {infoRequests.length > 0 && <InfoHistory items={infoRequests} token={token} />}
 
-      {open && (
+      {/* Reddeden birim ihbar üzerinde artık işlem yapamaz */}
+      {open && ownCandidate && (
         <>
           <h3>İnceleme işlemleri</h3>
           {!awaiting && (
@@ -86,12 +91,6 @@ export default function ReviewTools({ report: r, token, oversight = false, onRev
                   onReviewed(`Kategori "${category.name}" olarak kaydedildi. ${routingResult(routing)}`)
                 }}
               />
-            </details>
-          )}
-          {departmentForm && (
-            <details>
-              <summary>Birimi değiştir</summary>
-              {departmentForm}
             </details>
           )}
         </>
@@ -215,14 +214,13 @@ function CategoryForm({
 }
 
 function DepartmentForm({
-  candidate,
+  current,
   departments,
-  submitLabel,
   onSave,
 }: {
-  candidate: Candidate
+  /** İhbarın şu anki birimi; hiçbir birimde değilse yok. */
+  current?: string
   departments: Department[]
-  submitLabel: string
   onSave: (department: Department) => Promise<void>
 }) {
   const [id, setId] = useState('')
@@ -235,15 +233,13 @@ function DepartmentForm({
       <label htmlFor="review-department">Yeni birim</label>
       <select id="review-department" value={id} onChange={(e) => setId(e.target.value)}>
         <option value="">Birim seçin</option>
-        {departments
-          .filter((d) => d.name !== candidate.departmentName)
-          .map((d) => (
-            <option key={d.id} value={d.id}>{d.name}</option>
-          ))}
+        {departments.map((d) => (
+          <option key={d.id} value={d.id}>{d.name}</option>
+        ))}
       </select>
-      <span className="org-note">Şu anki birim: {candidate.departmentName}</span>
+      <span className="org-note">{current ? `Şu anki birim: ${current}` : 'Bu ihbar şu an hiçbir biriminizde değil.'}</span>
       <button type="button" className="org-primary" disabled={busy || !department} onClick={() => run(() => onSave(department!))}>
-        {busy ? 'Kaydediliyor…' : submitLabel}
+        {busy ? 'Kaydediliyor…' : current ? 'Yönlendir' : 'Ata'}
       </button>
     </div>
   )

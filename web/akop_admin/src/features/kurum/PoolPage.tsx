@@ -18,10 +18,10 @@ import './PoolPage.css'
 const oneOf = <K extends string>(labels: Record<K, string>, value: string) => (Object.keys(labels) as K[]).find((k) => k === value) ?? ''
 
 /**
- * İhbarlar öncelik sırasında, ayrıntısıyla. [unit] verilirse yalnızca o birimin ihbarları ve Üstlen/Reddet;
- * verilmezse kurumun bütün havuzu ve birime yönlendirme.
+ * İhbarlar öncelik sırasında, ayrıntısıyla. [unit] verilirse yalnızca o birimin ihbarları, verilmezse kurumun bütün havuzu.
+ * [oversight] kurum hesabıdır: üstlenmez, birime dağıtır.
  */
-export default function PoolPage({ token, unit, onSignOut }: { token: string; unit?: string; onSignOut?: () => void }) {
+export default function PoolPage({ token, unit, oversight = !unit, onSignOut }: { token: string; unit?: string; oversight?: boolean; onSignOut?: () => void }) {
   const { data: pool, error, refetch, setData } = useLive(['pool'], () => fetchPool(token), onSignOut)
   const reports = useMemo(() => (unit ? pool?.filter((r) => inUnit(r, unit)) : pool), [pool, unit])
   const onlyRelevant = useUrlParam('ilgili') === '1'
@@ -76,7 +76,7 @@ export default function PoolPage({ token, unit, onSignOut }: { token: string; un
         <div className="pool-alert" role="status">
           <span className="pool-alert-dot" aria-hidden="true" />
           <p>
-            <strong>{unseen.length} yeni ihbar</strong> {unit ? 'biriminize yönlendirildi.' : 'kurumunuzla ilgili olabilir.'}
+            <strong>{unseen.length} yeni ihbar</strong> {unit ? `${oversight ? 'birime' : 'biriminize'} yönlendirildi.` : 'kurumunuzla ilgili olabilir.'}
           </p>
           {!unit && <button type="button" onClick={() => setUrlParam('ilgili', '1')}>Göster</button>}
         </div>
@@ -139,7 +139,7 @@ export default function PoolPage({ token, unit, onSignOut }: { token: string; un
               key={selected.id}
               report={selected}
               token={token}
-              oversight={!unit}
+              oversight={oversight}
               onChange={(change) => update(selected.id, change)}
               onReviewed={reviewed}
               onClose={() => setUrlParam('ihbar', '')}

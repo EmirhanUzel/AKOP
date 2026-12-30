@@ -3,8 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../core/api/http'
 import { POOL_SAMPLE } from '../../test/poolSample'
 import PoolPage from './PoolPage'
-import { changeDepartment } from './review'
+import { assignReport, changeDepartment } from './review'
 import { acceptCandidate, decisionError, fetchPool, mergePool, relativeTime, resolveReport, sortByPriority, type Candidate, type PoolItem } from './pool'
+
+// İş emri bölümü ReportWorkOrder.test.tsx'te
+vi.mock('../work_orders/ReportWorkOrder', () => ({ default: () => null }))
 
 // Ekran testleri örnek havuzla çalışır; Üstlen testte 409 döndürülebilsin diye vi.fn
 vi.mock('./pool', async (importOriginal) => {
@@ -27,6 +30,7 @@ vi.mock('./review', async (importOriginal) => ({
     departments: [{ id: 'd1', name: 'Fen İşleri Müdürlüğü', categoryCodes: [] }, { id: 'd2', name: 'Temizlik İşleri Müdürlüğü', categoryCodes: [] }],
   })),
   changeDepartment: vi.fn(async () => {}),
+  assignReport: vi.fn(async () => {}),
 }))
 
 const UNIT = 'Fen İşleri Müdürlüğü'
@@ -123,6 +127,26 @@ describe('ihbar havuzu', () => {
     expect(changeDepartment).toHaveBeenCalledWith('t', 'c-101', 'd2')
   })
 
+  it('kurum hesabı sahipsiz ihbarı birime atar; başka kurumun üstlendiği ihbar atanamaz', async () => {
+    render(<PoolPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Sokak lambası yanmıyor/ }))
+    fireEvent.change(await screen.findByLabelText('Yeni birim'), { target: { value: 'd1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ata' }))
+    expect(await screen.findByText('İhbar Fen İşleri Müdürlüğü birimine atandı.')).toBeTruthy()
+    expect(assignReport).toHaveBeenCalledWith('t', 'r-102', 'd1')
+
+    fireEvent.click(screen.getByRole('button', { name: /Asfaltta geniş çatlak/ }))
+    await screen.findByText('Ankara Büyükşehir Belediyesi üstlendi.')
+    expect(screen.queryByLabelText('Yeni birim')).toBeNull()
+  })
+
+  it('kurum hesabı birimin sayfasını yalnızca izler', async () => {
+    render(<PoolPage token="t" unit={UNIT} oversight />)
+    fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
+    expect(screen.getByText('Fen İşleri Müdürlüğü biriminin kararı bekleniyor.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Üstlen' })).toBeNull()
+  })
+
   it('birim yalnızca kendi ihbarlarını görür', async () => {
     render(<PoolPage token="t" unit={UNIT} />)
     await screen.findByText('Okul önünde derin çukur')
@@ -141,7 +165,7 @@ describe('ihbar havuzu', () => {
     render(<PoolPage token="t" unit={UNIT} />)
     fireEvent.click(await screen.findByRole('button', { name: /Okul önünde derin çukur/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }))
-    expect((await screen.findByRole('status')).textContent).toBe('Kurumunuz bu ihbarı üstlendi.')
+    expect((await screen.findByRole('status')).textContent).toBe('Biriminiz bu ihbarı üstlendi.')
     expect(screen.getByRole('region', { name: 'Okul önünde derin çukur' }).textContent).toContain('DurumDevam eden')
   })
 
@@ -158,7 +182,9 @@ describe('ihbar havuzu', () => {
     expect(send.disabled).toBe(false)
 
     fireEvent.click(send)
-    expect((await screen.findByRole('status')).textContent).toBe('Bu ihbarı reddettiniz.')
+    expect((await screen.findByRole('status')).textContent).toBe('Biriminiz bu ihbarı reddetti.')
+    // Reddeden birim ihbar üzerinde işlem yapamaz; sunucu 404 döner
+    expect(screen.queryByText('İnceleme işlemleri')).toBeNull()
   })
 
   it('başka kurum önce üstlendiyse (409) uyarı gösterir', async () => {
@@ -188,7 +214,7 @@ describe('ihbar havuzu', () => {
 
     render(<PoolPage token="t" unit={UNIT} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Çözüldü' }))
-    expect(await screen.findByText('Kurumunuz bu ihbarı çözdü.')).toBeTruthy()
+    expect(await screen.findByText('Biriminiz bu ihbarı çözdü.')).toBeTruthy()
     expect(resolveReport).toHaveBeenCalledWith('t', 'r-101')
     expect(screen.queryByRole('button', { name: 'Çözüldü' })).toBeNull()
   })

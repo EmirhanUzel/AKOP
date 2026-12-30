@@ -7,10 +7,13 @@ import { relativeTime } from '../kurum/pool'
 import { useAction } from '../kurum/useAction'
 import {
   addWorkNote,
+  assignWorkOrder,
   changeWorkStatus,
   eventText,
+  fetchFieldStaff,
   fetchWorkOrder,
   fetchWorkOrders,
+  isClosed,
   moveLabel,
   moves,
   needsNote,
@@ -143,6 +146,7 @@ function WorkOrderDetail({ order, unitName, token, canEdit, onChanged }: {
       </div>
 
       {canEdit && <WorkActions key={o.status} order={o} token={token} onChanged={changed} />}
+      {canEdit && !isClosed(o) && <AssignForm key={o.assignedToUserId} order={o} token={token} onChanged={changed} />}
 
       <dl className="kurum-info">
         {unitName && <><dt>Birim</dt><dd>{unitName}</dd></>}
@@ -153,9 +157,7 @@ function WorkOrderDetail({ order, unitName, token, canEdit, onChanged }: {
         {o.closedAt && <><dt>Kapanış</dt><dd>{dateTime(o.closedAt)}</dd></>}
         {o.description && <><dt>Açıklama</dt><dd>{o.description}</dd></>}
       </dl>
-      {!canEdit && (
-        <button type="button" className="org-secondary work-report" onClick={() => openTab('pool', { ihbar: o.reportId })}>İhbarı aç</button>
-      )}
+      <button type="button" className="org-secondary work-report" onClick={() => openTab('pool', { ihbar: o.reportId })}>İhbarı aç</button>
 
       <h3 className="work-history-title">İşlem geçmişi</h3>
       {error && <LoadError message="İşlem geçmişi yüklenemedi." onRetry={refetch} />}
@@ -224,6 +226,42 @@ function WorkActions({ order: o, token, onChanged }: { order: WorkOrder; token: 
           <button type="button" className="org-secondary" disabled={busy} onClick={() => setWriting('note')}>Not ekle</button>
         </div>
       )}
+      {!writing && available.includes('Completed') && <p className="org-note work-hint">İş tamamlanınca ihbar da “Çözülen” olur.</p>}
+    </div>
+  )
+}
+
+/** Saha personeli seçimi: ilk atamada iş emri "Atandı" olur, sonrakilerde yalnızca personel değişir. */
+function AssignForm({ order: o, token, onChanged }: { order: WorkOrder; token: string; onChanged: () => Promise<void> }) {
+  const { data: staff, error: loadError, refetch } = useLive(['field-staff'], () => fetchFieldStaff(token))
+  const [userId, setUserId] = useState('')
+  const { busy, error, run } = useAction()
+
+  return (
+    <div className="org-field work-assign">
+      {loadError && !staff && <LoadError message="Saha personeli yüklenemedi." onRetry={refetch} />}
+      {error && <p className="org-form-error" role="alert">{error}</p>}
+      <label htmlFor="work-staff">{o.assignedToName ? 'Personeli değiştir' : 'Personel ata'}</label>
+      <div className="work-assign-row">
+        <select id="work-staff" value={userId} onChange={(e) => setUserId(e.target.value)}>
+          <option value="">Personel seçin</option>
+          {staff?.filter((s) => s.id !== o.assignedToUserId).map((s) => (
+            <option key={s.id} value={s.id}>{s.fullName || s.email}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className={o.assignedToName ? 'org-secondary' : 'org-primary'}
+          disabled={busy || !userId}
+          onClick={() => run(async () => {
+            await assignWorkOrder(token, o.id, userId)
+            await onChanged()
+          })}
+        >
+          {busy ? 'Kaydediliyor…' : o.assignedToName ? 'Değiştir' : 'Ata'}
+        </button>
+      </div>
+      {staff?.length === 0 && <span className="org-note">Kurumda saha personeli yok. Kurum hesabı Kurumum sayfasından ekler.</span>}
     </div>
   )
 }
