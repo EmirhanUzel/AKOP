@@ -47,18 +47,19 @@ Bağlantı dizeleri ve anahtarlar repoya girmez; her serviste `dotnet user-secre
 ile girilir. Komutlar ilgili servisin klasöründe çalıştırılır
 (ör. `backend/src/ReportService`).
 
-| Anahtar | Identity | Institution | Report | Routing |
-|---|---|---|---|---|
-| `ConnectionStrings:IdentityDb` | ✓ | | | |
-| `ConnectionStrings:InstitutionDb` | | ✓ | | |
-| `ConnectionStrings:ReportDb` | | | ✓ | |
-| `ConnectionStrings:RoutingDb` | | | | ✓ |
-| `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience` | ✓ | ✓ | ✓ | ✓ |
-| `ServiceAuth:Key` | | ✓ | ✓ | ✓ |
+| Anahtar | Identity | Institution | Report | Routing | WorkOrder |
+|---|---|---|---|---|---|
+| `ConnectionStrings:IdentityDb` | ✓ | | | | |
+| `ConnectionStrings:InstitutionDb` | | ✓ | | | |
+| `ConnectionStrings:ReportDb` | | | ✓ | | |
+| `ConnectionStrings:RoutingDb` | | | | ✓ | |
+| `ConnectionStrings:WorkOrderDb` | | | | | ✓ |
+| `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `ServiceAuth:Key` | | ✓ | ✓ | ✓ | ✓ |
 
-- **JWT değerleri dört serviste aynı olmalı.** Token'ı IdentityService üretir,
+- **JWT değerleri beş serviste aynı olmalı.** Token'ı IdentityService üretir,
   diğerleri aynı anahtarla doğrular.
-- **`ServiceAuth:Key` üç serviste aynı olmalı.** Servisler arası uçlar
+- **`ServiceAuth:Key` dört serviste aynı olmalı.** WorkOrderService bu anahtarla Routing'e (üstlenen birim) ve Report'a (iş bitince çözme) gider. Servisler arası uçlar
   (`/internal/*` ve `responsible`) bu anahtarı `X-Service-Key` başlığında ister.
   Vatandaşın ya da kurumun JWT'si bu uçları açmaz. Anahtar yoksa bu uçlar 503 döner.
   Rastgele bir değer yeterli, ör. `openssl rand -base64 32`.
@@ -175,10 +176,18 @@ Kurum yöneticisi (OrgManager) kendi kurumunun birimlerine hesap açar. Birim he
 `institutionId` ile birlikte `departmentId` claim'i vardır. Kurum yöneticisi ihbarları birimlere dağıtır;
 hiçbir birime yönlendirilemeyen ihbarı da o inceler (karar A, 27 Aralık).
 
+Yetki bölüşümü:
+- **Birim hesabı** yalnızca kendi birimine yönlendirilen ihbarları görür (havuz, kuyruk, adaylar) ve onlar üzerinde
+  çalışır: üstlenir, reddeder, birleştirir, ayırır, kategori düzeltir, ek bilgi ister, çözer. Başka birimin ihbarı 404.
+- **Kurum yöneticisi** ildeki bütün ihbarları görür ve dağıtır: birime aktarır, sahipsiz ihbarı birime atar,
+  yeniden yönlendirir. İhbar üzerindeki işlemleri yapamaz (403).
+
 | Uç | Rol | Açıklama |
 |---|---|---|
 | `POST /api/Users/my-institution/department-managers` | OrgManager | Birim hesabı aç `{ email, password, firstName, lastName, departmentId }`. Birim kuruma ait değilse 400 |
 | `GET /api/Users/me` | herkes | Profil; kurum ve birim hesaplarında `institutionId`, `departmentId` ile |
+| `GET /api/Users/my-institution/field-staff` | OrgManager, DepartmentManager | Kurumun saha personeli `[{ id, firstName, lastName, email, fullName }]`; iş emrine atanacak kişiler |
+| `POST /api/Reports/{id}/assign` | OrgManager | Karar A: ihbarı kurumun bir birimine ata `{ departmentId }`. Kurum aday değilse aday olur; reddedilmiş ya da başka birimdeki aday o birimde yeniden "Değerlendiriliyor" olur. Birim kuruma ait değilse ya da ihbar zaten o birimdeyse 400, başka kurum üstlendiyse 409 |
 
 ### İş emirleri (WorkOrderService, 5105)
 
@@ -190,37 +199,37 @@ Bir ihbarın aynı anda tek açık iş emri olur.
 |---|---|---|
 | `GET /api/WorkOrders?status=&reportId=` | üçü | Birim: kendi birimi; saha personeli: kendine atananlar; kurum yöneticisi: kurumun tamamı |
 | `GET /api/WorkOrders/{id}` | üçü | Detay ve işlem geçmişi (`events`), geçilebilecek durumlar (`nextStatuses`), `isOverdue` |
-| `POST /api/WorkOrders` | DepartmentManager | Aç `{ reportId, title, description?, dueAt? }`. Açık iş emri varsa 409 |
-| `POST /api/WorkOrders/{id}/assign` | DepartmentManager | Personel ata `{ userId, name }`; ilk atamada durum `Assigned` olur |
-| `POST /api/WorkOrders/{id}/status` | DepartmentManager, FieldStaff | `{ status, note? }`. Geçersiz geçiş 409. Saha personeli yalnızca `InProgress`, `OnHold`, `Completed` |
+| `POST /api/WorkOrders` | DepartmentManager | Aç `{ reportId, title, description?, dueAt? }`. Yalnızca birimin üstlendiği ihbar için (değilse 409). Açık iş emri varsa 409 |
+| `POST /api/WorkOrders/{id}/assign` | DepartmentManager | Personel ata `{ userId }`; kurumun saha personeli olmalı (değilse 400), ad IdentityService'ten alınır. İlk atamada durum `Assigned` olur |
+| `POST /api/WorkOrders/{id}/status` | DepartmentManager, FieldStaff | `{ status, note? }`. Geçersiz geçiş 409. Saha personeli yalnızca `InProgress`, `OnHold`, `Completed`. `Completed` ihbarı (grubuyla) "Çözüldü" yapar; ihbar artık bu birimde değilse 409, ReportService kapalıysa 503 ve iş emri açık kalır |
 | `POST /api/WorkOrders/{id}/comments` | DepartmentManager, FieldStaff | Geçmişe not `{ note }` |
 
 Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin iş emri 404.
 
-### Kurum (OrgManager, FieldStaff)
+### Kurum (OrgManager, DepartmentManager, FieldStaff)
 
 | Uç | Rol | Açıklama |
 |---|---|---|
-| `GET /api/Reports/pool` | ikisi | Kurumun ilindeki ana ihbarlar, öncelik sırasıyla; `imageUrls`, `awaitingInfo`, `reporterCount` ve bağlı ihbarlar (`similarReports`: id, title, status, createdAt, distanceMeters, similarity) ile. "N kişi bildirdi" farklı vatandaşları sayar |
-| `GET /api/Reports/pool/{id}/images/{imageId}` | ikisi | İhbar fotoğrafı (yalnızca kurumun ilindeki ihbarlar) |
-| `POST /api/Reports/{id}/info-requests` | ikisi | Vatandaştan ek bilgi iste `{ question }` (10–500 karakter). Açık talep varsa 409 |
-| `GET /api/Reports/{id}/info-requests` | ikisi | İhbarın ek bilgi talepleri ve yanıtları |
-| `POST /api/Reports/{id}/merge` | OrgManager | İhbarı (grubuyla) başka bir ihbarın grubuna bağla `{ targetReportId }` |
-| `POST /api/Reports/{id}/unlink` | OrgManager | "Benzer değil": bağlı ihbarı gruptan ayır, kendi başına yönlendirilir |
-| `GET /api/Reports/review-queue` | ikisi | İnceleme kuyruğu: havuzdan bakılması gerekenler, `reasons`, `routing`, `latestInfoRequest`, `possibleDuplicates` ile |
+| `GET /api/Reports/pool` | hepsi | Kurumun ilindeki ana ihbarlar (birim hesabında yalnızca birime yönlendirilenler), öncelik sırasıyla; `imageUrls`, `awaitingInfo`, `reporterCount` ve bağlı ihbarlar (`similarReports`: id, title, status, createdAt, distanceMeters, similarity) ile. "N kişi bildirdi" farklı vatandaşları sayar |
+| `GET /api/Reports/pool/{id}/images/{imageId}` | hepsi | İhbar fotoğrafı (yalnızca kurumun ilindeki ihbarlar) |
+| `POST /api/Reports/{id}/info-requests` | DepartmentManager | Vatandaştan ek bilgi iste `{ question }` (10–500 karakter). Açık talep varsa 409 |
+| `GET /api/Reports/{id}/info-requests` | hepsi | İhbarın ek bilgi talepleri ve yanıtları |
+| `POST /api/Reports/{id}/merge` | DepartmentManager | İhbarı (grubuyla) başka bir ihbarın grubuna bağla `{ targetReportId }` |
+| `POST /api/Reports/{id}/unlink` | DepartmentManager | "Benzer değil": bağlı ihbarı gruptan ayır, kendi başına yönlendirilir |
+| `GET /api/Reports/review-queue` | hepsi | İnceleme kuyruğu (birim hesabında yalnızca birimin ihbarları): havuzdan bakılması gerekenler, `reasons`, `routing`, `latestInfoRequest`, `possibleDuplicates` ile |
 | `POST /api/Reports/{id}/reroute` | OrgManager | Yönlendirilemeyen ihbarı yeniden yönlendir (ret kararları kalır) |
-| `POST /api/Reports/{id}/resolve` | OrgManager | İhbarı "Çözüldü" yap. Yalnızca üstlenen kurum, yalnızca "Devam eden" ana ihbar (değilse 409, başka kurum 403). Bağlı ihbarlar da çözülür |
-| `POST /api/Reports/{id}/category` | OrgManager | Kategori düzelt `{ categoryCode, subcategoryCode? }`; grup birlikte değişir, ihbar yeniden yönlendirilir. Üstlenildiyse 409 |
+| `POST /api/Reports/{id}/resolve` | DepartmentManager | İhbarı "Çözüldü" yap. Yalnızca üstlenen birim, yalnızca "Devam eden" ana ihbar (değilse 409, başka kurum ya da birim 403). Bağlı ihbarlar da çözülür |
+| `POST /api/Reports/{id}/category` | DepartmentManager | Kategori düzelt `{ categoryCode, subcategoryCode? }`; grup birlikte değişir, ihbar yeniden yönlendirilir. Üstlenildiyse 409 |
 | `POST /api/Candidates/{id}/department` | OrgManager | İhbarı kurum içinde başka birime aktar `{ departmentId }` (üstlendikten sonra da). Reddedilmiş aday yeniden "Değerlendiriliyor" olur; başka kurum üstlendiyse 409 |
-| `GET /api/Candidates/mine` | ikisi | Kuruma önerilen ihbarlar; birim `departmentId` ve `departmentName` ile |
-| `POST /api/Candidates/{id}/accept` | OrgManager | Üstlen. Başkası üstlendiyse 409 |
-| `POST /api/Candidates/{id}/reject` | OrgManager | Reddet. Gerekçe en az 10 karakter |
-| `GET /api/Organizations/me/departments` | ikisi | Kurumun birimleri |
+| `GET /api/Candidates/mine` | hepsi | Kuruma önerilen ihbarlar (birim hesabında yalnızca kendi birimi); birim `departmentId` ve `departmentName` ile |
+| `POST /api/Candidates/{id}/accept` | DepartmentManager | Üstlen (yalnızca kendi birimindeki aday). Başkası üstlendiyse 409 |
+| `POST /api/Candidates/{id}/reject` | DepartmentManager | Reddet. Gerekçe en az 10 karakter |
+| `GET /api/Organizations/me/departments` | hepsi | Kurumun birimleri |
 | `POST /api/Organizations/me/departments` | OrgManager | Birim ekle `{ name, categoryCodes[] }` |
-| `GET /api/MapNotes` | ikisi | Kurumun ortak harita notları `[{ id, latitude, longitude, text, createdByName, createdAt, updatedAt }]`; `createdByName` yazanın e-postası |
-| `POST /api/MapNotes` | ikisi | Not ekle `{ latitude, longitude, text }` (metin 1–300 karakter) |
-| `PUT /api/MapNotes/{id}` | ikisi | Notu düzenle (aynı gövde). Başka kurumun notu 404 |
-| `DELETE /api/MapNotes/{id}` | ikisi | Notu sil, 204. Başka kurumun notu 404 |
+| `GET /api/MapNotes` | hepsi | Kurumun ortak harita notları `[{ id, latitude, longitude, text, createdByName, createdAt, updatedAt }]`; `createdByName` yazanın e-postası |
+| `POST /api/MapNotes` | hepsi | Not ekle `{ latitude, longitude, text }` (metin 1–300 karakter) |
+| `PUT /api/MapNotes/{id}` | hepsi | Notu düzenle (aynı gövde). Başka kurumun notu 404 |
+| `DELETE /api/MapNotes/{id}` | hepsi | Notu sil, 204. Başka kurumun notu 404 |
 
 ### Servisler arası (`X-Service-Key`)
 
@@ -230,7 +239,9 @@ Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin i
 | `POST /internal/routes`, `GET /internal/routes?reportIds=` | ReportService |
 | `POST /internal/routes/{reportId}/withdraw` | ReportService (elle birleştirmede) |
 | `POST /internal/routes/{reportId}/reroute` | ReportService (kategori düzeltme, gruptan ayırma) |
+| `POST /internal/routes/{reportId}/assign` | ReportService (kurum ihbarı birime atadı) |
 | `POST /internal/reports/{id}/accepted` | RoutingService |
+| `POST /internal/reports/{id}/resolved` | WorkOrderService (iş emri tamamlandı) `{ organizationId, departmentId }`; zaten çözüldüyse değişmez |
 
 ### Öncelik
 

@@ -12,10 +12,12 @@ namespace ReportService.Tests;
 
 public class ReportReviewServiceTests
 {
-    private static readonly Reviewer Ankara = new("user-1", Guid.NewGuid(), "ankara");
+    // İhbar işlemlerini birim yapar: varsayılan kullanıcı ihbarların aday olduğu birim
+    private static readonly Reviewer Ankara = new("user-1", Guid.NewGuid(), "ankara", "Çankaya Belediyesi", Guid.NewGuid());
+    private static readonly Reviewer AnkaraManager = Ankara with { DepartmentId = null };
 
     private readonly FakeReportRepository _repository = new();
-    private readonly FakeRoutingClient _routing = new();
+    private readonly FakeRoutingClient _routing = new(Ankara);
     private readonly ReportReviewService _service;
 
     public ReportReviewServiceTests()
@@ -310,14 +312,131 @@ public class ReportReviewServiceTests
     public async Task Resolve_RoutingDown_DoesNotResolve()
     {
         var report = Add(status: ReportStatus.InProgress);
-        _routing.RouteFails = true;
+        _routing.CandidatesFail = true;
 
         await Assert.ThrowsAsync<HttpRequestException>(() => _service.ResolveAsync(report.Id, Ankara));
         Assert.Equal(ReportStatus.InProgress, report.Status);
     }
 
-    private class FakeRoutingClient : IRoutingClient
+    // Birim yetkisi: ihbar işlemleri birimin; kurum hesabı yalnızca dağıtır
+    [Fact]
+    public async Task Actions_ByOrganizationManager_AreForbidden()
     {
+        var source = Add();
+        var target = Add();
+        var accepted = Add(status: ReportStatus.InProgress);
+        _routing.AcceptedBy = Ankara.OrganizationId;
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.MergeAsync(source.Id, target.Id, AnkaraManager));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => _service.ChangeCategoryAsync(source.Id, "LIGHTING", null, AnkaraManager));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.ResolveAsync(accepted.Id, AnkaraManager));
+        Assert.Equal(0, _repository.Saves);
+    }
+
+    [Fact]
+    public async Task Actions_OnAnotherDepartmentsReport_AreNotFound()
+    {
+        var source = Add();
+        var target = Add();
+        _routing.OtherDepartment = true;
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.MergeAsync(source.Id, target.Id, Ankara));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.ChangeCategoryAsync(source.Id, "LIGHTING", null, Ankara));
+        Assert.Empty(_routing.Withdrawn);
+        Assert.Empty(_routing.Rerouted);
+    }
+
+    [Fact]
+    public async Task Resolve_AcceptedByAnotherDepartmentOfSameOrganization_IsForbidden()
+    {
+        var report = Add(status: ReportStatus.InProgress);
+        _routing.AcceptedBy = Ankara.OrganizationId;
+        _routing.OtherDepartment = true;
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.ResolveAsync(report.Id, Ankara));
+        Assert.Equal(ReportStatus.InProgress, report.Status);
+    }
+
+    [Fact]
+    public async Task Assign_SendsDepartmentToRouting()
+    {
+        var report = Add();
+        var park = new DepartmentInfo(Guid.NewGuid(), "Park ve Bahçeler Müdürlüğü");
+
+        await _service.AssignAsync(report.Id, park, AnkaraManager);
+
+        Assert.Equal((report.Id, park.Id), Assert.Single(_routing.Assigned));
+    }
+
+    [Fact]
+    public async Task Assign_LinkedResolvedOrOtherCity_IsRejected()
+    {
+        var root = Add();
+        var linked = Add(rootId: root.Id);
+        var resolved = Add(status: ReportStatus.Resolved);
+        var izmir = Add(city: "İzmir");
+        var park = new DepartmentInfo(Guid.NewGuid(), "Park ve Bahçeler Müdürlüğü");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.AssignAsync(linked.Id, park, AnkaraManager));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.AssignAsync(resolved.Id, park, AnkaraManager));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.AssignAsync(izmir.Id, park, AnkaraManager));
+        Assert.Empty(_routing.Assigned);
+    }
+
+    [Fact]
+    public async Task Assign_AfterAnotherOrganizationAccepted_IsConflict()
+    {
+        var report = Add();
+        _routing.AcceptedBy = Guid.NewGuid();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.AssignAsync(report.Id, new DepartmentInfo(Guid.NewGuid(), "Fen İşleri"), AnkaraManager));
+    }
+
+    [Fact]
+    public async Task ResolveByWorkOrder_AcceptingDepartment_ResolvesGroup_AndIsIdempotent()
+    {
+        var root = Add(status: ReportStatus.InProgress);
+        var linked = Add(rootId: root.Id, status: ReportStatus.InProgress);
+        _routing.AcceptedBy = Ankara.OrganizationId;
+
+        await _service.ResolveByWorkOrderAsync(root.Id, Ankara.OrganizationId, Ankara.DepartmentId!.Value);
+        var again = await _service.ResolveByWorkOrderAsync(root.Id, Ankara.OrganizationId, Ankara.DepartmentId!.Value);
+
+        Assert.Equal("Resolved", again.Status);
+        Assert.Equal(ReportStatus.Resolved, linked.Status);
+        Assert.Equal(1, _repository.Saves);
+    }
+
+    [Fact]
+    public async Task ResolveByWorkOrder_OtherDepartmentOrPending_IsRejected()
+    {
+        var report = Add(status: ReportStatus.InProgress);
+        var pending = Add();
+        _routing.AcceptedBy = Ankara.OrganizationId;
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => _service.ResolveByWorkOrderAsync(report.Id, Ankara.OrganizationId, Guid.NewGuid()));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.ResolveByWorkOrderAsync(pending.Id, Ankara.OrganizationId, Ankara.DepartmentId!.Value));
+        Assert.Equal(ReportStatus.InProgress, report.Status);
+    }
+
+    internal class FakeRoutingClient : IRoutingClient
+    {
+        private readonly Reviewer _department;
+
+        public FakeRoutingClient(Reviewer department)
+        {
+            _department = department;
+        }
+
+        // true: ihbarın adayı başka birim (bu birime düşmemiş)
+        public bool OtherDepartment { get; set; }
+        public bool CandidatesFail { get; set; }
+        public List<(Guid ReportId, Guid DepartmentId)> Assigned { get; } = new();
+
         public List<Guid> Withdrawn { get; } = new();
         public List<Guid> Routed { get; } = new();
         public bool WithdrawConflict { get; set; }
@@ -370,14 +489,32 @@ public class ReportReviewServiceTests
 
         public Guid? AcceptedBy { get; set; }
 
-        public Task<Guid?> GetAcceptedOrganizationIdAsync(Guid reportId)
+        public Task<Dictionary<Guid, RouteCandidates>> GetCandidatesAsync(IReadOnlyCollection<Guid> reportIds)
         {
-            if (RouteFails)
+            if (CandidatesFail)
             {
                 throw new HttpRequestException("kapalı");
             }
 
-            return Task.FromResult(AcceptedBy);
+            var departmentId = OtherDepartment ? Guid.NewGuid() : _department.DepartmentId!.Value;
+            var ours = AcceptedBy == _department.OrganizationId;
+
+            return Task.FromResult(reportIds.ToDictionary(id => id, _ => new RouteCandidates(
+                new List<RouteCandidate> { new(_department.OrganizationId, departmentId, ours ? "Accepted" : "Proposed") },
+                AcceptedBy,
+                ours ? departmentId : AcceptedBy == null ? null : Guid.NewGuid())));
+        }
+
+        public Task<RoutingDto> AssignAsync(
+            Guid reportId, Guid organizationId, string organizationName, Guid departmentId, string departmentName, string byUserId)
+        {
+            if (AcceptedBy != null)
+            {
+                throw new InvalidOperationException("Bu ihbarı X üstlendi.");
+            }
+
+            Assigned.Add((reportId, departmentId));
+            return Task.FromResult(new RoutingDto { State = "Proposed" });
         }
     }
 

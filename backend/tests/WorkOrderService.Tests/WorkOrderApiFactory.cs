@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
+using WorkOrderService.Clients;
 using WorkOrderService.Data;
 
 namespace WorkOrderService.Tests;
@@ -24,6 +25,11 @@ public class WorkOrderApiFactory : WebApplicationFactory<Program>
     private const string Audience = "AKOP";
 
     private readonly string _databaseName = Guid.NewGuid().ToString();
+
+    // Diğer servisler sahte: testler üstleneni, çözülen ihbarları ve kurumun personelini buradan ayarlar/okur
+    public FakeRoutingClient Routing { get; } = new();
+    public FakeReportClient Report { get; } = new();
+    public FakeIdentityClient Identity { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -38,6 +44,12 @@ public class WorkOrderApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<WorkOrderDbContext>>();
             services.RemoveAll(typeof(IDbContextOptionsConfiguration<WorkOrderDbContext>));
             services.AddDbContext<WorkOrderDbContext>(options => options.UseInMemoryDatabase(_databaseName));
+            services.RemoveAll<IRoutingClient>();
+            services.RemoveAll<IReportClient>();
+            services.RemoveAll<IIdentityClient>();
+            services.AddSingleton<IRoutingClient>(Routing);
+            services.AddSingleton<IReportClient>(Report);
+            services.AddSingleton<IIdentityClient>(Identity);
         });
     }
 
@@ -71,4 +83,55 @@ public class WorkOrderApiFactory : WebApplicationFactory<Program>
 
         return client;
     }
+}
+
+public class FakeRoutingClient : IRoutingClient
+{
+    public AcceptedBy Default { get; set; } = new(null, null);
+    public Dictionary<Guid, AcceptedBy> ByReport { get; } = new();
+    public bool Fails { get; set; }
+
+    public Task<AcceptedBy> GetAcceptedByAsync(Guid reportId)
+    {
+        if (Fails)
+        {
+            throw new HttpRequestException("kapalı");
+        }
+
+        return Task.FromResult(ByReport.GetValueOrDefault(reportId, Default));
+    }
+}
+
+public class FakeReportClient : IReportClient
+{
+    public List<(Guid ReportId, Guid DepartmentId)> Resolved { get; } = new();
+    public string? Refusal { get; set; }
+    public bool Fails { get; set; }
+
+    public Task ResolveAsync(Guid reportId, Guid organizationId, Guid departmentId)
+    {
+        if (Fails)
+        {
+            throw new HttpRequestException("kapalı");
+        }
+
+        if (Refusal != null)
+        {
+            throw new InvalidOperationException($"İhbar çözülemedi: {Refusal}");
+        }
+
+        Resolved.Add((reportId, departmentId));
+        return Task.CompletedTask;
+    }
+}
+
+public class FakeIdentityClient : IIdentityClient
+{
+    public List<FieldStaff> Staff { get; } = new()
+    {
+        new("staff-ali", "Ali Yılmaz"),
+        new("staff-veli", "Veli Demir")
+    };
+
+    public Task<List<FieldStaff>> GetFieldStaffAsync(string authorizationHeader) => Task.FromResult(Staff);
 }

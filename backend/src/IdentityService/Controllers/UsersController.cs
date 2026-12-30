@@ -103,6 +103,19 @@ public class UsersController : ControllerBase
         );
     }
 
+    // Kurumun saha personeli; birim hesabı iş emrine atamak için okur. Kurum token'dan, istemciden alınmaz
+    [HttpGet("my-institution/field-staff")]
+    [Authorize(Policy = AuthorizationPolicyNames.OrganizationStaffReader)]
+    public async Task<IActionResult> GetFieldStaff()
+    {
+        if (!Guid.TryParse(User.FindFirstValue("institutionId"), out var institutionId))
+        {
+            return Forbid();
+        }
+
+        return Ok(await _userService.GetFieldStaffAsync(institutionId));
+    }
+
     [HttpPost("my-institution/field-staff")]
     [Authorize(Policy = AuthorizationPolicyNames.OrgManagerOnly)]
     public async Task<IActionResult> CreateFieldStaff([FromBody] CreateFieldStaffDto dto)

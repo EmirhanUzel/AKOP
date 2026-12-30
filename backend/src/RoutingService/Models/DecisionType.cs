@@ -9,5 +9,8 @@ public enum DecisionType
     Rerouted,
 
     // Kurum ihbarı kendi içinde başka bir birime aktardı
-    DepartmentChanged
+    DepartmentChanged,
+
+    // Hiçbir birime yönlendirilemeyen ihbarı kurum bir birimine atadı (karar A)
+    Assigned
 }

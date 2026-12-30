@@ -17,6 +17,11 @@ public interface IRoutingClient
     // İhbar başına yönlendirme özeti, tek toplu istekte
     Task<Dictionary<Guid, RoutingDto>> GetSummariesAsync(IReadOnlyCollection<Guid> reportIds);
 
-    // İhbarı üstlenen kurumun kimliği; kimse üstlenmediyse null
-    Task<Guid?> GetAcceptedOrganizationIdAsync(Guid reportId);
+    // İhbarların aday kurum ve birimleri (kimlikleriyle), yetki kontrolü ve birim süzgeci için. Vatandaşa iletilmez
+    Task<Dictionary<Guid, RouteCandidates>> GetCandidatesAsync(IReadOnlyCollection<Guid> reportIds);
+
+    // Karar A: kurum ihbarı bir birimine atar. Başka kurum üstlendiyse InvalidOperationException (409),
+    // ihbar zaten o birimdeyse ArgumentException (400)
+    Task<RoutingDto> AssignAsync(
+        Guid reportId, Guid organizationId, string organizationName, Guid departmentId, string departmentName, string byUserId);
 }

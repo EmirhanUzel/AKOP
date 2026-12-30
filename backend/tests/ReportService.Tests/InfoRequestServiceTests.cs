@@ -13,15 +13,16 @@ namespace ReportService.Tests;
 public class InfoRequestServiceTests
 {
     private const string Citizen = "citizen-1";
-    private static readonly Reviewer Cankaya = new("user-1", Guid.NewGuid(), "ankara", "Çankaya Belediyesi");
+    private static readonly Reviewer Cankaya = new("user-1", Guid.NewGuid(), "ankara", "Çankaya Belediyesi", Guid.NewGuid());
 
     private readonly ReportReviewServiceTests.FakeReportRepository _repository = new();
     private readonly FakeFileStorage _storage = new();
+    private readonly ReportReviewServiceTests.FakeRoutingClient _routing = new(Cankaya);
     private readonly InfoRequestService _service;
 
     public InfoRequestServiceTests()
     {
-        _service = new InfoRequestService(_repository, _storage, NullLogger<InfoRequestService>.Instance);
+        _service = new InfoRequestService(_repository, _storage, _routing, NullLogger<InfoRequestService>.Instance);
     }
 
     private Report Add(string city = "Ankara", ReportStatus status = ReportStatus.Pending)
@@ -185,6 +186,18 @@ public class InfoRequestServiceTests
         var item = Assert.Single(list);
         Assert.Equal("Fotoğrafı ekledim.", item.Answer);
         Assert.StartsWith($"/api/Reports/pool/{report.Id}/images/", Assert.Single(item.AnswerImageUrls));
+    }
+
+    [Fact]
+    public async Task Request_ByOrganizationManagerOrOtherDepartment_IsRejected()
+    {
+        var report = Add();
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => _service.RequestAsync(report.Id, "Çukur tam olarak nerede?", Cankaya with { DepartmentId = null }));
+
+        _routing.OtherDepartment = true;
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.RequestAsync(report.Id, "Çukur tam olarak nerede?", Cankaya));
     }
 
     private class FakeFileStorage : IFileStorage

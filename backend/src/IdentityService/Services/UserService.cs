@@ -123,6 +123,24 @@ public class UserService
     }
 
 
+    // Kurumun saha personeli, ada göre sıralı
+    public async Task<List<FieldStaffDto>> GetFieldStaffAsync(Guid institutionId)
+    {
+        var staff = await _userManager.GetUsersInRoleAsync(RoleNames.FieldStaff);
+
+        return staff
+            .Where(user => user.InstitutionId == institutionId)
+            .OrderBy(user => user.FirstName).ThenBy(user => user.LastName)
+            .Select(user => new FieldStaffDto
+            {
+                Id = user.Id,
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                Email = user.Email ?? ""
+            })
+            .ToList();
+    }
+
     public async Task<IdentityResult> CreateFieldStaffAsync(CreateFieldStaffDto dto, Guid institutionId)
     {
         var institutionUserDto = new CreateInstitutionUserDto

@@ -15,10 +15,17 @@ public class RouteSummaryDto
 
     // Üstlenen kurumun kimliği; ReportService "yalnızca üstlenen kurum" kontrolünde kullanır, vatandaşa iletilmez
     public Guid? AcceptedByOrganizationId { get; set; }
+
+    // Üstlenen birimin kimliği; ReportService "yalnızca üstlenen birim çözer" kontrolünde kullanır
+    public Guid? AcceptedByDepartmentId { get; set; }
 }
 
 public class RouteOrganizationDto
 {
+    // ReportService birim yetkisi için okur (birim bu ihbarın adayı mı); vatandaşa iletilmez
+    public Guid OrganizationId { get; set; }
+    public Guid DepartmentId { get; set; }
+
     public string Name { get; set; } = "";
     public string DepartmentName { get; set; } = "";
 

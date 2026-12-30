@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
+using WorkOrderService.Clients;
 using WorkOrderService.DTOs;
 using WorkOrderService.Models;
 using WorkOrderService.Repositories;
@@ -22,13 +23,23 @@ public class WorkOrderManagementService : IWorkOrderService
     };
 
     private readonly IWorkOrderRepository _repository;
+    private readonly IRoutingClient _routingClient;
+    private readonly IReportClient _reportClient;
+    private readonly IIdentityClient _identityClient;
 
-    public WorkOrderManagementService(IWorkOrderRepository repository)
+    public WorkOrderManagementService(
+        IWorkOrderRepository repository,
+        IRoutingClient routingClient,
+        IReportClient reportClient,
+        IIdentityClient identityClient)
     {
         _repository = repository;
+        _routingClient = routingClient;
+        _reportClient = reportClient;
+        _identityClient = identityClient;
     }
 
-    // shortcut: ihbarı bu birimin üstlendiği henüz doğrulanmıyor (RoutingService entegrasyonu sonraki adım)
+    // İş emri yalnızca birimin üstlendiği ihbar için açılır (RoutingService'ten okunur)
     public async Task<WorkOrderResponseDto> CreateAsync(CreateWorkOrderDto dto, Actor actor)
     {
         if (!actor.IsDepartment)
@@ -47,6 +58,13 @@ public class WorkOrderManagementService : IWorkOrderService
         if (await _repository.HasOpenForReportAsync(dto.ReportId))
         {
             throw new InvalidOperationException("Bu ihbarın açık bir iş emri zaten var.");
+        }
+
+        var accepted = await _routingClient.GetAcceptedByAsync(dto.ReportId);
+
+        if (accepted.OrganizationId != actor.OrganizationId || accepted.DepartmentId != actor.DepartmentId)
+        {
+            throw new InvalidOperationException("İş emri yalnızca biriminizin üstlendiği ihbar için açılabilir.");
         }
 
         var now = DateTime.UtcNow;
@@ -138,6 +156,13 @@ public class WorkOrderManagementService : IWorkOrderService
             throw new InvalidOperationException("Önce iş emrine personel atayın.");
         }
 
+        // İş bitti: ihbar (grubuyla) "Çözüldü" olur. ReportService kapalıysa ya da ihbar artık bu birimde değilse
+        // iş emri tamamlanmaz; vatandaş "Devam eden" görürken iş emri kapanmış olmasın
+        if (target == WorkOrderStatus.Completed)
+        {
+            await _reportClient.ResolveAsync(workOrder.ReportId, workOrder.OrganizationId, workOrder.DepartmentId);
+        }
+
         var now = DateTime.UtcNow;
 
         _repository.AddEvent(new WorkOrderEvent
@@ -167,8 +192,10 @@ public class WorkOrderManagementService : IWorkOrderService
         return ToDto(workOrder, includeEvents: false);
     }
 
-    // İlk atamada iş emri "Atandı" olur; sonrakilerde yalnızca personel değişir
-    public async Task<WorkOrderResponseDto> AssignAsync(Guid workOrderId, AssignWorkOrderDto dto, Actor actor)
+    // İlk atamada iş emri "Atandı" olur; sonrakilerde yalnızca personel değişir.
+    // Personel kurumun saha personeli olmalı (IdentityService); adı da oradan alınır
+    public async Task<WorkOrderResponseDto> AssignAsync(
+        Guid workOrderId, AssignWorkOrderDto dto, Actor actor, string authorizationHeader)
     {
         if (!actor.IsDepartment)
         {
@@ -176,8 +203,11 @@ public class WorkOrderManagementService : IWorkOrderService
         }
 
         var userId = Required(dto.UserId, "Personel", 450);
-        var name = Required(dto.Name, "Personel adı", 200);
         var workOrder = await GetEditableAsync(workOrderId, actor);
+        var staff = (await _identityClient.GetFieldStaffAsync(authorizationHeader))
+            .FirstOrDefault(item => item.Id == userId)
+            ?? throw new ArgumentException("Personel bu kurumun saha personeli değil.");
+        var name = string.IsNullOrWhiteSpace(staff.FullName) ? userId : staff.FullName;
 
         if (WorkOrderTransitions.IsClosed(workOrder.Status))
         {
