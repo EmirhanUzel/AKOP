@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 
 using ReportService.Clients;
+using ReportService.Constants;
 using ReportService.Services;
 
 namespace ReportService.Controllers;
@@ -30,11 +31,25 @@ public static class CurrentOrganization
             return (null, controller.Forbid());
         }
 
+        // Birim hesabının birimi token'dan; birimi olmayan birim hesabı geçersiz sayılır
+        Guid? departmentId = null;
+
+        if (controller.User.IsInRole(RoleNames.DepartmentManager))
+        {
+            if (!Guid.TryParse(controller.User.FindFirstValue("departmentId"), out var parsed))
+            {
+                return (null, controller.Forbid());
+            }
+
+            departmentId = parsed;
+        }
+
         var reviewer = new Reviewer(
             controller.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "",
             organization.Id,
             organization.City,
-            organization.Name);
+            organization.Name,
+            departmentId);
 
         return (reviewer, null);
     }

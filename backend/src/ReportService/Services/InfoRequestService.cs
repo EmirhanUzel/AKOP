@@ -1,3 +1,4 @@
+using ReportService.Clients;
 using Microsoft.EntityFrameworkCore;
 
 using ReportService.Constants;
@@ -15,6 +16,7 @@ public class InfoRequestService : IInfoRequestService
 {
     private const string OpenRequestExists = "Bu ihbar için vatandaşın yanıtını bekleyen bir ek bilgi talebi zaten var.";
 
+    private readonly IRoutingClient _routingClient;
     private readonly IReportRepository _reportRepository;
     private readonly IFileStorage _fileStorage;
     private readonly ILogger<InfoRequestService> _logger;
@@ -22,9 +24,11 @@ public class InfoRequestService : IInfoRequestService
     public InfoRequestService(
         IReportRepository reportRepository,
         IFileStorage fileStorage,
+        IRoutingClient routingClient,
         ILogger<InfoRequestService> logger)
     {
         _reportRepository = reportRepository;
+        _routingClient = routingClient;
         _fileStorage = fileStorage;
         _logger = logger;
     }
@@ -44,6 +48,9 @@ public class InfoRequestService : IInfoRequestService
         {
             throw new InvalidOperationException("Çözülmüş ihbar için ek bilgi istenemez.");
         }
+
+        // Ek bilgiyi ihbarın birimi ister; kurum hesabı yalnızca okur
+        await DepartmentAccess.EnsureActiveAsync(_routingClient, report.DuplicateOfReportId ?? report.Id, reviewer);
 
         if (await _reportRepository.HasOpenInfoRequestAsync(report.Id))
         {

@@ -66,6 +66,24 @@ public class InternalRoutesController : ControllerBase
         }
     }
 
+    // ReportService, kurum ihbarı bir birimine atayınca çağırır (karar A)
+    [HttpPost("{reportId:guid}/assign")]
+    public async Task<IActionResult> Assign(Guid reportId, [FromBody] AssignRouteDto dto)
+    {
+        try
+        {
+            return Ok(await _routeService.AssignAsync(reportId, dto));
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(exception.Message);
+        }
+    }
+
     // Örnek: /internal/routes?reportIds=a&reportIds=b
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] List<Guid> reportIds)

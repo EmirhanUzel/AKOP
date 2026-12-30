@@ -41,6 +41,9 @@ public class ReportReviewService : IReportReviewService
             throw new InvalidOperationException("İhbarlar zaten aynı grupta.");
         }
 
+        // Birleştirilen ihbar birimin kendi ihbarı olmalı; hedef ildeki herhangi bir ihbar olabilir
+        await DepartmentAccess.EnsureActiveAsync(_routingClient, sourceRootId, reviewer);
+
         if (report.Status == ReportStatus.Resolved || targetRoot.Status == ReportStatus.Resolved)
         {
             throw new InvalidOperationException("Çözülmüş ihbar birleştirilemez.");
@@ -100,6 +103,8 @@ public class ReportReviewService : IReportReviewService
             throw new ArgumentException("Bu ihbar bir gruba bağlı değil; ana ihbar ayrılamaz.");
         }
 
+        await DepartmentAccess.EnsureActiveAsync(_routingClient, report.DuplicateOfReportId.Value, reviewer);
+
         _reportRepository.AddLinkEvent(new ReportLinkEvent
         {
             ReportId = report.Id,
@@ -150,12 +155,7 @@ public class ReportReviewService : IReportReviewService
                 throw new InvalidOperationException("Önce ihbarı üstlenmelisiniz.");
         }
 
-        var acceptedBy = await _routingClient.GetAcceptedOrganizationIdAsync(report.Id);
-
-        if (acceptedBy != reviewer.OrganizationId)
-        {
-            throw new UnauthorizedAccessException("İhbarı yalnızca üstlenen kurum çözebilir.");
-        }
+        await DepartmentAccess.EnsureAcceptedByAsync(_routingClient, report.Id, reviewer);
 
         report.Status = ReportStatus.Resolved;
 
@@ -167,6 +167,26 @@ public class ReportReviewService : IReportReviewService
         await _reportRepository.SaveChangesAsync();
 
         return new ReportStatusDto { ReportId = report.Id, Status = report.Status.ToString() };
+    }
+
+    // Karar A: kurum, sahipsiz (ya da kendisine düşmemiş) ihbarı bir birimine atar. Birim, kurumun kendi listesinden
+    // controller'da doğrulanır. Bir kurum üstlendiyse 409
+    public async Task<RoutingDto> AssignAsync(Guid reportId, DepartmentInfo department, Reviewer reviewer)
+    {
+        var report = await GetInCityAsync(reportId, reviewer);
+
+        if (report.DuplicateOfReportId != null)
+        {
+            throw new ArgumentException("Bağlı ihbar ana ihbar üzerinden atanır.");
+        }
+
+        if (report.Status == ReportStatus.Resolved)
+        {
+            throw new InvalidOperationException("Çözülmüş ihbar atanamaz.");
+        }
+
+        return await _routingClient.AssignAsync(
+            report.Id, reviewer.OrganizationId, reviewer.OrganizationName, department.Id, department.Name, reviewer.UserId);
     }
 
     // "Yönlendirilemedi" ihbarı için: servis o an kapalıydı ya da sonradan birim eklendi. Sorumlular yeniden aranır,
@@ -223,6 +243,8 @@ public class ReportReviewService : IReportReviewService
         {
             throw new ArgumentException("İhbar zaten bu kategoride.");
         }
+
+        await DepartmentAccess.EnsureActiveAsync(_routingClient, report.Id, reviewer);
 
         var routing = await _routingClient.RerouteAsync(
             report.Id, categoryCode, report.City, report.District, reopenRejected: true, reviewer.UserId);

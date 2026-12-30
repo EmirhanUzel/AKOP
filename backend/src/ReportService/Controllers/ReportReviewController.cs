@@ -12,7 +12,7 @@ namespace ReportService.Controllers;
 // Yalnızca kurumun ilindeki ihbarlara (havuzda gördüklerine) dokunabilir
 [ApiController]
 [Route("api/Reports")]
-[Authorize(Policy = AuthorizationPolicyNames.OrganizationManagerOnly)]
+// İhbar üzerindeki işlemler ihbarın biriminde; kurum hesabı yalnızca dağıtır (yeniden yönlendirir, birime atar)
 public class ReportReviewController : ControllerBase
 {
     private readonly IReportReviewService _reviewService;
@@ -25,12 +25,14 @@ public class ReportReviewController : ControllerBase
     }
 
     [HttpPost("{reportId:guid}/merge")]
+    [Authorize(Policy = AuthorizationPolicyNames.DepartmentManagerOnly)]
     public Task<IActionResult> Merge(Guid reportId, [FromBody] MergeReportDto dto)
     {
         return Review(reviewer => _reviewService.MergeAsync(reportId, dto.TargetReportId, reviewer));
     }
 
     [HttpPost("{reportId:guid}/unlink")]
+    [Authorize(Policy = AuthorizationPolicyNames.DepartmentManagerOnly)]
     public Task<IActionResult> Unlink(Guid reportId)
     {
         return Review(reviewer => _reviewService.UnlinkAsync(reportId, reviewer));
@@ -38,6 +40,7 @@ public class ReportReviewController : ControllerBase
 
     // Yönlendirilemeyen ihbarı yeniden yönlendir (inceleme kuyruğundaki "Kuruma yönlendirilemedi")
     [HttpPost("{reportId:guid}/reroute")]
+    [Authorize(Policy = AuthorizationPolicyNames.OrganizationManagerOnly)]
     public Task<IActionResult> Reroute(Guid reportId)
     {
         return Review(reviewer => _reviewService.RerouteAsync(reportId, reviewer));
@@ -45,16 +48,33 @@ public class ReportReviewController : ControllerBase
 
     // Yanlış kategoriyi düzelt; ihbar yeni kategoriye göre yeniden yönlendirilir
     [HttpPost("{reportId:guid}/category")]
+    [Authorize(Policy = AuthorizationPolicyNames.DepartmentManagerOnly)]
     public Task<IActionResult> ChangeCategory(Guid reportId, [FromBody] ChangeCategoryDto dto)
     {
         return Review(reviewer => _reviewService.ChangeCategoryAsync(reportId, dto.CategoryCode, dto.SubcategoryCode, reviewer));
     }
 
-    // Üstlenen kurum işi bitirince ihbarı "Çözüldü" yapar; yalnızca "Devam eden" ihbar çözülebilir
+    // Üstlenen birim işi bitirince ihbarı "Çözüldü" yapar; yalnızca "Devam eden" ihbar çözülebilir
     [HttpPost("{reportId:guid}/resolve")]
+    [Authorize(Policy = AuthorizationPolicyNames.DepartmentManagerOnly)]
     public Task<IActionResult> Resolve(Guid reportId)
     {
         return Review(reviewer => _reviewService.ResolveAsync(reportId, reviewer));
+    }
+
+    // Karar A: hiçbir birime yönlendirilemeyen ya da yanlış birime düşen ihbarı kurum kendi birimine atar
+    [HttpPost("{reportId:guid}/assign")]
+    [Authorize(Policy = AuthorizationPolicyNames.OrganizationManagerOnly)]
+    public Task<IActionResult> Assign(Guid reportId, [FromBody] AssignReportDto dto)
+    {
+        return Review(async reviewer =>
+        {
+            var department = (await _organizationClient.GetOwnDepartmentsAsync(Request.Headers.Authorization.ToString()))
+                .FirstOrDefault(item => item.Id == dto.DepartmentId)
+                ?? throw new ArgumentException("Birim bu kuruma ait değil.");
+
+            return await _reviewService.AssignAsync(reportId, department, reviewer);
+        });
     }
 
     private async Task<IActionResult> Review<T>(Func<Reviewer, Task<T>> action)

@@ -51,14 +51,22 @@ public class RoutingApiTests : IDisposable
             .GetFromJsonAsync<List<RouteSummaryDto>>($"/internal/routes?reportIds={reportId}"))!.Single();
     }
 
-    private Task<HttpResponseMessage> Accept(Guid organizationId, Guid candidateId, string role = "OrgManager")
+    // Üstlenme ve ret birimin işi: adayın birimindeki birim hesabıyla yapılır
+    private async Task<HttpClient> DepartmentOf(Guid organizationId, Guid candidateId, string role = "DepartmentManager")
     {
-        return _factory.UserClient(role, organizationId).PostAsync($"/api/Candidates/{candidateId}/accept", null);
+        var candidate = (await Mine(organizationId)).Single(item => item.Id == candidateId);
+
+        return _factory.UserClient(role, organizationId, candidate.DepartmentId);
     }
 
-    private Task<HttpResponseMessage> Reject(Guid organizationId, Guid candidateId, string reason)
+    private async Task<HttpResponseMessage> Accept(Guid organizationId, Guid candidateId, string role = "DepartmentManager")
     {
-        return _factory.UserClient("OrgManager", organizationId)
+        return await (await DepartmentOf(organizationId, candidateId, role)).PostAsync($"/api/Candidates/{candidateId}/accept", null);
+    }
+
+    private async Task<HttpResponseMessage> Reject(Guid organizationId, Guid candidateId, string reason)
+    {
+        return await (await DepartmentOf(organizationId, candidateId))
             .PostAsJsonAsync($"/api/Candidates/{candidateId}/reject", new { reason });
     }
 
@@ -221,7 +229,115 @@ public class RoutingApiTests : IDisposable
         await Route(Guid.NewGuid());
         var candidateId = (await Mine(Cankaya)).Single().Id;
 
-        Assert.Equal(HttpStatusCode.NotFound, (await Accept(Buyuksehir, candidateId)).StatusCode);
+        var buyuksehir = _factory.UserClient("DepartmentManager", Buyuksehir, CankayaFen);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await buyuksehir.PostAsync($"/api/Candidates/{candidateId}/accept", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Accept_OrgManagerIsForbidden_DecisionBelongsToDepartment()
+    {
+        await Route(Guid.NewGuid());
+        var candidateId = (await Mine(Cankaya)).Single().Id;
+        var manager = _factory.UserClient("OrgManager", Cankaya);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsync($"/api/Candidates/{candidateId}/accept", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await manager.PostAsJsonAsync($"/api/Candidates/{candidateId}/reject", new { reason = "Bizim işimiz değil, başka birim." })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Department_SeesAndDecidesOnlyOwnCandidates()
+    {
+        await Route(Guid.NewGuid());
+        var candidateId = (await Mine(Cankaya)).Single().Id;
+        var fen = _factory.UserClient("DepartmentManager", Cankaya, CankayaFen);
+        var temizlik = _factory.UserClient("DepartmentManager", Cankaya, Guid.NewGuid());
+
+        Assert.Single((await fen.GetFromJsonAsync<List<CandidateResponseDto>>("/api/Candidates/mine"))!);
+        Assert.Empty((await temizlik.GetFromJsonAsync<List<CandidateResponseDto>>("/api/Candidates/mine"))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await temizlik.PostAsync($"/api/Candidates/{candidateId}/accept", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await fen.PostAsync($"/api/Candidates/{candidateId}/accept", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task DepartmentManager_WithoutDepartmentClaim_IsForbidden()
+    {
+        await Route(Guid.NewGuid());
+        var candidateId = (await Mine(Cankaya)).Single().Id;
+
+        var response = await _factory.UserClient("DepartmentManager", Cankaya).PostAsync($"/api/Candidates/{candidateId}/accept", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private async Task<HttpResponseMessage> Assign(Guid reportId, Guid organizationId, Guid departmentId, string departmentName)
+    {
+        return await _factory.ServiceClient().PostAsJsonAsync($"/internal/routes/{reportId}/assign", new
+        {
+            organizationId,
+            organizationName = "Çankaya Belediyesi",
+            departmentId,
+            departmentName,
+            byUserId = "manager-1"
+        });
+    }
+
+    [Fact]
+    public async Task Assign_UnroutedReport_CreatesCandidateForDepartment()
+    {
+        var reportId = Guid.NewGuid();
+        _factory.Institution.Responsible = new();
+        await Route(reportId);
+        Assert.Equal("Unrouted", (await Summary(reportId)).State);
+
+        var response = await Assign(reportId, Cankaya, CankayaFen, "Fen İşleri Müdürlüğü");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var summary = await Summary(reportId);
+        Assert.Equal("Proposed", summary.State);
+        var organization = Assert.Single(summary.Organizations);
+        Assert.Equal(CankayaFen, organization.DepartmentId);
+        Assert.Equal(Cankaya, organization.OrganizationId);
+    }
+
+    [Fact]
+    public async Task Assign_RejectedCandidate_ReopensInNewDepartment()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        var candidate = (await Mine(Cankaya)).Single();
+        await Reject(Cankaya, candidate.Id, "Bu iş Fen İşleri'nin değil, park işi.");
+        var park = Guid.NewGuid();
+
+        Assert.Equal(HttpStatusCode.OK, (await Assign(reportId, Cankaya, park, "Park ve Bahçeler Müdürlüğü")).StatusCode);
+
+        var reopened = (await Mine(Cankaya)).Single();
+        Assert.Equal("Proposed", reopened.Status);
+        Assert.Equal(park, reopened.DepartmentId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Assign(reportId, Cankaya, park, "Park ve Bahçeler Müdürlüğü")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Assign_AfterAnotherOrganizationAccepted_Is409()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        await Accept(Buyuksehir, (await Mine(Buyuksehir)).Single().Id);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Assign(reportId, Cankaya, CankayaFen, "Fen İşleri Müdürlüğü")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Summary_CarriesAcceptingDepartment()
+    {
+        var reportId = Guid.NewGuid();
+        await Route(reportId);
+        await Accept(Cankaya, (await Mine(Cankaya)).Single().Id);
+
+        var summary = await Summary(reportId);
+
+        Assert.Equal(CankayaFen, summary.AcceptedByDepartmentId);
     }
 
     [Fact]

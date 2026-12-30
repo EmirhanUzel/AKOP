@@ -20,7 +20,8 @@ public class CandidatesController : ControllerBase
         _candidateService = candidateService;
     }
 
-    // Kurum, institutionId claim'inden okunur; istemci başka kurumun adaylarını isteyemez
+    // Kurum ve birim token'dan okunur; istemci başka kurumun ya da birimin adaylarını isteyemez.
+    // Kurum yöneticisi kurumun tamamını, birim hesabı yalnızca kendi birimini görür
     [HttpGet("mine")]
     [Authorize(Policy = AuthorizationPolicyNames.OrganizationMemberOnly)]
     public async Task<IActionResult> GetMine()
@@ -30,31 +31,44 @@ public class CandidatesController : ControllerBase
             return Forbid();
         }
 
-        return Ok(await _candidateService.GetMineAsync(institutionId));
+        Guid? departmentId = null;
+
+        if (User.IsInRole(RoleNames.DepartmentManager))
+        {
+            if (!TryGetDepartmentId(out var ownDepartment))
+            {
+                return Forbid();
+            }
+
+            departmentId = ownDepartment;
+        }
+
+        return Ok(await _candidateService.GetMineAsync(institutionId, departmentId));
     }
 
+    // Üstlenme ve ret birimin kararı; kurum yöneticisi yalnızca dağıtır
     [HttpPost("{id:guid}/accept")]
-    [Authorize(Policy = AuthorizationPolicyNames.OrganizationManagerOnly)]
+    [Authorize(Policy = AuthorizationPolicyNames.DepartmentManagerOnly)]
     public async Task<IActionResult> Accept(Guid id)
     {
-        if (!TryGetInstitutionId(out var institutionId))
+        if (!TryGetInstitutionId(out var institutionId) || !TryGetDepartmentId(out var departmentId))
         {
             return Forbid();
         }
 
-        return await Decide(() => _candidateService.AcceptAsync(id, institutionId, UserId()));
+        return await Decide(() => _candidateService.AcceptAsync(id, institutionId, departmentId, UserId()));
     }
 
     [HttpPost("{id:guid}/reject")]
-    [Authorize(Policy = AuthorizationPolicyNames.OrganizationManagerOnly)]
+    [Authorize(Policy = AuthorizationPolicyNames.DepartmentManagerOnly)]
     public async Task<IActionResult> Reject(Guid id, [FromBody] RejectCandidateDto dto)
     {
-        if (!TryGetInstitutionId(out var institutionId))
+        if (!TryGetInstitutionId(out var institutionId) || !TryGetDepartmentId(out var departmentId))
         {
             return Forbid();
         }
 
-        return await Decide(() => _candidateService.RejectAsync(id, institutionId, UserId(), dto.Reason));
+        return await Decide(() => _candidateService.RejectAsync(id, institutionId, departmentId, UserId(), dto.Reason));
     }
 
     [HttpPost("{id:guid}/department")]
@@ -100,6 +114,11 @@ public class CandidatesController : ControllerBase
     private bool TryGetInstitutionId(out Guid institutionId)
     {
         return Guid.TryParse(User.FindFirst("institutionId")?.Value, out institutionId);
+    }
+
+    private bool TryGetDepartmentId(out Guid departmentId)
+    {
+        return Guid.TryParse(User.FindFirst("departmentId")?.Value, out departmentId);
     }
 
     private string UserId()
