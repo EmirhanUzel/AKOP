@@ -125,6 +125,10 @@
   margin-bottom: 16px;
 }
 
+button.work-order-new {
+  margin-right: 10px;
+}
+
 .work-order-link {
   display: flex;
   flex-wrap: wrap;
