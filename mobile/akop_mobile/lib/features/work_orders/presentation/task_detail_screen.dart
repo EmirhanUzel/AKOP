@@ -50,11 +50,11 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
   Future<void> _move(WorkOrderStatus status, {String? note}) =>
       _run((repo) => repo.changeStatus(_id, status, note: note), 'Görev durumu: ${status.label}');
 
-  Future<void> _write({required String title, required String button, required bool required, required Future<void> Function(String? note) onSave}) async {
+  Future<void> _write({required String title, required String button, required bool required, String? info, required Future<void> Function(String? note) onSave}) async {
     final note = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _NoteSheet(title: title, button: button, required: required),
+      builder: (_) => _NoteSheet(title: title, button: button, required: required, info: info),
     );
     if (note != null) await onSave(note.isEmpty ? null : note);
   }
@@ -117,6 +117,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                 ? null
                 : () => _write(
                       title: 'Görev tamamlansın mı?',
+                      info: 'İhbar da çözüldü olarak işaretlenir ve vatandaş bunu görür.',
                       button: 'Tamamla',
                       required: false,
                       onSave: (note) => _move(WorkOrderStatus.completed, note: note),
@@ -267,11 +268,12 @@ class _EventRow extends StatelessWidget {
 
 /// Metin sorar; kaydedilince metni, vazgeçilince null döner. [required] değilse boş metinle de kaydedilir.
 class _NoteSheet extends StatefulWidget {
-  const _NoteSheet({required this.title, required this.button, required this.required});
+  const _NoteSheet({required this.title, required this.button, required this.required, this.info});
 
   final String title;
   final String button;
   final bool required;
+  final String? info;
 
   @override
   State<_NoteSheet> createState() => _NoteSheetState();
@@ -295,6 +297,7 @@ class _NoteSheetState extends State<_NoteSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(widget.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          if (widget.info case final info?) ...[const SizedBox(height: 4), Text(info, style: const TextStyle(color: AppColors.textSecondary))],
           const SizedBox(height: 12),
           TextField(
             controller: _text,

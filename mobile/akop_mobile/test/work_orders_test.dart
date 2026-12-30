@@ -172,6 +172,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tamamla'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('İhbar da çözüldü'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Tamamla').last);
     await tester.pumpAndSettle();
 
