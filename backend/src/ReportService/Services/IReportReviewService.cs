@@ -15,6 +15,7 @@ public interface IReportReviewService
     Task<ReportGroupDto> UnlinkAsync(Guid reportId, Reviewer reviewer);
     Task<RoutingDto> RerouteAsync(Guid reportId, Reviewer reviewer);
     Task<ReportStatusDto> ResolveAsync(Guid reportId, Reviewer reviewer);
+    Task<ReportStatusDto> ResolveByWorkOrderAsync(Guid reportId, Guid organizationId, Guid departmentId);
     Task<RoutingDto> AssignAsync(Guid reportId, DepartmentInfo department, Reviewer reviewer);
     Task<CategoryChangeResultDto> ChangeCategoryAsync(Guid reportId, string categoryCode, string? subcategoryCode, Reviewer reviewer);
 }

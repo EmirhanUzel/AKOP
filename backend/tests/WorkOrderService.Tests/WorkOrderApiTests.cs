@@ -20,6 +20,7 @@ public class WorkOrderApiTests : IDisposable
     public WorkOrderApiTests()
     {
         _fen = _factory.UserClient("DepartmentManager", Cankaya, Fen);
+        _factory.Routing.Default = new(Cankaya, Fen);
     }
 
     public void Dispose() => _factory.Dispose();
@@ -219,5 +220,95 @@ public class WorkOrderApiTests : IDisposable
             (await _fen.PostAsJsonAsync("/api/WorkOrders", new { reportId = Guid.Empty, title = "Başlık" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
             (await _fen.PostAsJsonAsync("/api/WorkOrders", new { reportId = Guid.NewGuid(), title = new string('a', 201) })).StatusCode);
+    }
+
+    private Task<HttpResponseMessage> TryCreate(Guid reportId)
+        => _fen.PostAsJsonAsync("/api/WorkOrders", new { reportId, title = "Çukur asfaltlanacak" });
+
+    private async Task<Guid> InProgress()
+    {
+        var workOrder = await Create();
+        await Assign(workOrder.Id, Ali);
+        await Status(Staff(Ali), workOrder.Id, "InProgress");
+        return workOrder.Id;
+    }
+
+    [Fact]
+    public async Task Create_ReportNotAcceptedByThisDepartment_Is409()
+    {
+        var notAccepted = Guid.NewGuid();
+        var otherDepartment = Guid.NewGuid();
+        var otherOrganization = Guid.NewGuid();
+        _factory.Routing.ByReport[notAccepted] = new(null, null);
+        _factory.Routing.ByReport[otherDepartment] = new(Cankaya, Temizlik);
+        _factory.Routing.ByReport[otherOrganization] = new(Buyuksehir, Fen);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await TryCreate(notAccepted)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await TryCreate(otherDepartment)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await TryCreate(otherOrganization)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_RoutingDown_Is503()
+    {
+        _factory.Routing.Fails = true;
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await TryCreate(Guid.NewGuid())).StatusCode);
+    }
+
+    [Fact]
+    public async Task Complete_ResolvesReport()
+    {
+        var workOrder = await Create();
+        await Assign(workOrder.Id, Ali);
+        await Status(Staff(Ali), workOrder.Id, "InProgress");
+
+        Assert.Equal(HttpStatusCode.OK, (await Status(Staff(Ali), workOrder.Id, "Completed")).StatusCode);
+
+        Assert.Equal((workOrder.ReportId, Fen), Assert.Single(_factory.Report.Resolved));
+    }
+
+    [Fact]
+    public async Task Complete_WhenReportRefuses_StaysOpenWithReason()
+    {
+        var id = await InProgress();
+        _factory.Report.Refusal = "İhbarı yalnızca üstlenen birim çözebilir.";
+
+        var response = await Status(Staff(Ali), id, "Completed");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("üstlenen birim", await response.Content.ReadAsStringAsync());
+        Assert.Equal("InProgress", (await Get(_fen, id)).Status);
+    }
+
+    [Fact]
+    public async Task Complete_ReportServiceDown_Is503AndStaysOpen()
+    {
+        var id = await InProgress();
+        _factory.Report.Fails = true;
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Status(Staff(Ali), id, "Completed")).StatusCode);
+        Assert.Equal("InProgress", (await Get(_fen, id)).Status);
+    }
+
+    [Fact]
+    public async Task Cancel_DoesNotResolveReport()
+    {
+        var workOrder = await Create();
+
+        await Status(_fen, workOrder.Id, "Cancelled", "İhbar başka birime aktarıldı.");
+
+        Assert.Empty(_factory.Report.Resolved);
+    }
+
+    [Fact]
+    public async Task Assign_NotInstitutionsFieldStaff_Is400_AndNameComesFromIdentity()
+    {
+        var workOrder = await Create();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Assign(workOrder.Id, "baska-kurumdan")).StatusCode);
+
+        await Assign(workOrder.Id, Veli, "İstemcinin yazdığı ad");
+        Assert.Equal("Veli Demir", (await Get(_fen, workOrder.Id)).AssignedToName);
     }
 }

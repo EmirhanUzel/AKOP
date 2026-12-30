@@ -157,6 +157,38 @@ public class ReportReviewService : IReportReviewService
 
         await DepartmentAccess.EnsureAcceptedByAsync(_routingClient, report.Id, reviewer);
 
+        return await MarkResolvedAsync(report);
+    }
+
+    // WorkOrderService: iş emri tamamlandı. Yalnızca ihbarı üstlenen birimin iş emri çözer.
+    // İhbar zaten çözüldüyse (birim "Çözüldü" demiş) bir şey değişmez; iş emri yine tamamlanır
+    public async Task<ReportStatusDto> ResolveByWorkOrderAsync(Guid reportId, Guid organizationId, Guid departmentId)
+    {
+        var report = await _reportRepository.GetForUpdateAsync(reportId)
+            ?? throw new KeyNotFoundException("İhbar bulunamadı.");
+
+        if (report.DuplicateOfReportId != null)
+        {
+            throw new ArgumentException("Bağlı ihbar ana ihbar üzerinden çözülür.");
+        }
+
+        switch (report.Status)
+        {
+            case ReportStatus.Resolved:
+                return new ReportStatusDto { ReportId = report.Id, Status = report.Status.ToString() };
+            case ReportStatus.Pending:
+                throw new InvalidOperationException("İhbar henüz üstlenilmedi.");
+        }
+
+        await DepartmentAccess.EnsureAcceptedByAsync(
+            _routingClient, report.Id, new Reviewer("", organizationId, "", "", departmentId));
+
+        return await MarkResolvedAsync(report);
+    }
+
+    // Ana ihbar çözülünce bağlı ihbarlar da çözülür (vatandaş kendi ihbarında "Çözüldü" görsün)
+    private async Task<ReportStatusDto> MarkResolvedAsync(Report report)
+    {
         report.Status = ReportStatus.Resolved;
 
         foreach (var linked in await _reportRepository.GetLinkedForUpdateAsync(report.Id))

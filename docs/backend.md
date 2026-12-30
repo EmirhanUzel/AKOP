@@ -47,18 +47,19 @@ Bağlantı dizeleri ve anahtarlar repoya girmez; her serviste `dotnet user-secre
 ile girilir. Komutlar ilgili servisin klasöründe çalıştırılır
 (ör. `backend/src/ReportService`).
 
-| Anahtar | Identity | Institution | Report | Routing |
-|---|---|---|---|---|
-| `ConnectionStrings:IdentityDb` | ✓ | | | |
-| `ConnectionStrings:InstitutionDb` | | ✓ | | |
-| `ConnectionStrings:ReportDb` | | | ✓ | |
-| `ConnectionStrings:RoutingDb` | | | | ✓ |
-| `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience` | ✓ | ✓ | ✓ | ✓ |
-| `ServiceAuth:Key` | | ✓ | ✓ | ✓ |
+| Anahtar | Identity | Institution | Report | Routing | WorkOrder |
+|---|---|---|---|---|---|
+| `ConnectionStrings:IdentityDb` | ✓ | | | | |
+| `ConnectionStrings:InstitutionDb` | | ✓ | | | |
+| `ConnectionStrings:ReportDb` | | | ✓ | | |
+| `ConnectionStrings:RoutingDb` | | | | ✓ | |
+| `ConnectionStrings:WorkOrderDb` | | | | | ✓ |
+| `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `ServiceAuth:Key` | | ✓ | ✓ | ✓ | ✓ |
 
-- **JWT değerleri dört serviste aynı olmalı.** Token'ı IdentityService üretir,
+- **JWT değerleri beş serviste aynı olmalı.** Token'ı IdentityService üretir,
   diğerleri aynı anahtarla doğrular.
-- **`ServiceAuth:Key` üç serviste aynı olmalı.** Servisler arası uçlar
+- **`ServiceAuth:Key` dört serviste aynı olmalı.** WorkOrderService bu anahtarla Routing'e (üstlenen birim) ve Report'a (iş bitince çözme) gider. Servisler arası uçlar
   (`/internal/*` ve `responsible`) bu anahtarı `X-Service-Key` başlığında ister.
   Vatandaşın ya da kurumun JWT'si bu uçları açmaz. Anahtar yoksa bu uçlar 503 döner.
   Rastgele bir değer yeterli, ör. `openssl rand -base64 32`.
@@ -185,6 +186,7 @@ Yetki bölüşümü:
 |---|---|---|
 | `POST /api/Users/my-institution/department-managers` | OrgManager | Birim hesabı aç `{ email, password, firstName, lastName, departmentId }`. Birim kuruma ait değilse 400 |
 | `GET /api/Users/me` | herkes | Profil; kurum ve birim hesaplarında `institutionId`, `departmentId` ile |
+| `GET /api/Users/my-institution/field-staff` | OrgManager, DepartmentManager | Kurumun saha personeli `[{ id, firstName, lastName, email, fullName }]`; iş emrine atanacak kişiler |
 | `POST /api/Reports/{id}/assign` | OrgManager | Karar A: ihbarı kurumun bir birimine ata `{ departmentId }`. Kurum aday değilse aday olur; reddedilmiş ya da başka birimdeki aday o birimde yeniden "Değerlendiriliyor" olur. Birim kuruma ait değilse ya da ihbar zaten o birimdeyse 400, başka kurum üstlendiyse 409 |
 
 ### İş emirleri (WorkOrderService, 5105)
@@ -197,9 +199,9 @@ Bir ihbarın aynı anda tek açık iş emri olur.
 |---|---|---|
 | `GET /api/WorkOrders?status=&reportId=` | üçü | Birim: kendi birimi; saha personeli: kendine atananlar; kurum yöneticisi: kurumun tamamı |
 | `GET /api/WorkOrders/{id}` | üçü | Detay ve işlem geçmişi (`events`), geçilebilecek durumlar (`nextStatuses`), `isOverdue` |
-| `POST /api/WorkOrders` | DepartmentManager | Aç `{ reportId, title, description?, dueAt? }`. Açık iş emri varsa 409 |
-| `POST /api/WorkOrders/{id}/assign` | DepartmentManager | Personel ata `{ userId, name }`; ilk atamada durum `Assigned` olur |
-| `POST /api/WorkOrders/{id}/status` | DepartmentManager, FieldStaff | `{ status, note? }`. Geçersiz geçiş 409. Saha personeli yalnızca `InProgress`, `OnHold`, `Completed` |
+| `POST /api/WorkOrders` | DepartmentManager | Aç `{ reportId, title, description?, dueAt? }`. Yalnızca birimin üstlendiği ihbar için (değilse 409). Açık iş emri varsa 409 |
+| `POST /api/WorkOrders/{id}/assign` | DepartmentManager | Personel ata `{ userId }`; kurumun saha personeli olmalı (değilse 400), ad IdentityService'ten alınır. İlk atamada durum `Assigned` olur |
+| `POST /api/WorkOrders/{id}/status` | DepartmentManager, FieldStaff | `{ status, note? }`. Geçersiz geçiş 409. Saha personeli yalnızca `InProgress`, `OnHold`, `Completed`. `Completed` ihbarı (grubuyla) "Çözüldü" yapar; ihbar artık bu birimde değilse 409, ReportService kapalıysa 503 ve iş emri açık kalır |
 | `POST /api/WorkOrders/{id}/comments` | DepartmentManager, FieldStaff | Geçmişe not `{ note }` |
 
 Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin iş emri 404.
@@ -239,6 +241,7 @@ Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin i
 | `POST /internal/routes/{reportId}/reroute` | ReportService (kategori düzeltme, gruptan ayırma) |
 | `POST /internal/routes/{reportId}/assign` | ReportService (kurum ihbarı birime atadı) |
 | `POST /internal/reports/{id}/accepted` | RoutingService |
+| `POST /internal/reports/{id}/resolved` | WorkOrderService (iş emri tamamlandı) `{ organizationId, departmentId }`; zaten çözüldüyse değişmez |
 
 ### Öncelik
 
