@@ -53,8 +53,9 @@ public class WorkOrdersController : ControllerBase
         return Handle(async actor => Ok(await _workOrderService.ChangeStatusAsync(workOrderId, dto, actor)));
     }
 
+    // Birim: ekibe ve/veya kişiye. Ekip sorumlusu (saha personeli): ekibine gelen işi ekibinden birine
     [HttpPost("{workOrderId:guid}/assign")]
-    [Authorize(Policy = AuthorizationPolicyNames.DepartmentManagerOnly)]
+    [Authorize(Policy = AuthorizationPolicyNames.WorkOrderWorker)]
     public Task<IActionResult> Assign(Guid workOrderId, [FromBody] AssignWorkOrderDto dto)
     {
         return Handle(async actor => Ok(await _workOrderService.AssignAsync(workOrderId, dto, actor, Request.Headers.Authorization.ToString())));

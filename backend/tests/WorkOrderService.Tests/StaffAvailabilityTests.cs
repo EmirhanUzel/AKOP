@@ -48,7 +48,8 @@ public class StaffAvailabilityTests
     {
         var leaves = new[] { Leave(Now.AddDays(-1), Now.AddDays(2)) };
 
-        Assert.Equal("İzinli (07.01.2027 10:00 tarihine kadar).", StaffAvailability.WhyUnavailable(Member(), leaves, Now));
+        // 10:00 UTC = 13:00 Türkiye
+        Assert.Equal("İzinli (07.01.2027 13:00 tarihine kadar).", StaffAvailability.WhyUnavailable(Member(), leaves, Now));
     }
 
     [Fact]
@@ -102,5 +103,30 @@ public class StaffAvailabilityTests
         var existing = Leave(Now.AddDays(-2), Now.AddDays(2));
 
         Assert.Equal(overlaps, StaffAvailability.Overlaps(existing, Now.AddDays(startDay), Now.AddDays(endDay)));
+    }
+
+    private static FieldTeam Hours(string start, string end, int days = FieldTeam.WeekdaysMask)
+        => new() { WorkDays = days, WorkStartsAt = TimeOnly.Parse(start), WorkEndsAt = TimeOnly.Parse(end) };
+
+    // Saatler UTC; Türkiye UTC+3. 5 Ocak 2027 Salı
+    [Theory]
+    [InlineData("2027-01-05T06:00:00Z", true)]   // 09:00 Salı
+    [InlineData("2027-01-05T04:59:00Z", false)]  // 07:59
+    [InlineData("2027-01-05T14:00:00Z", false)]  // 17:00 (bitiş hariç)
+    [InlineData("2027-01-09T08:00:00Z", false)]  // 11:00 Cumartesi
+    public void WorkingTime_DayShift(string utc, bool working)
+    {
+        Assert.Equal(working, StaffAvailability.IsWorkingTime(Hours("08:00", "17:00"), DateTime.Parse(utc).ToUniversalTime()));
+    }
+
+    [Theory]
+    [InlineData("2027-01-05T20:00:00Z", true)]   // 23:00 Salı
+    [InlineData("2027-01-06T02:00:00Z", true)]   // 05:00 Çarşamba, Salı vardiyası
+    [InlineData("2027-01-06T03:00:00Z", false)]  // 06:00 (bitiş hariç)
+    [InlineData("2027-01-09T20:00:00Z", false)]  // 23:00 Cumartesi
+    [InlineData("2027-01-10T02:00:00Z", false)]  // 05:00 Pazar (Cumartesi vardiyası yok)
+    public void WorkingTime_NightShift(string utc, bool working)
+    {
+        Assert.Equal(working, StaffAvailability.IsWorkingTime(Hours("22:00", "06:00"), DateTime.Parse(utc).ToUniversalTime()));
     }
 }

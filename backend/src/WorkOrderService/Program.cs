@@ -25,6 +25,8 @@ builder.Services.AddDbContext<WorkOrderDbContext>(options =>
 
 builder.Services.AddScoped<IWorkOrderRepository, WorkOrderRepository>();
 builder.Services.AddScoped<IWorkOrderService, WorkOrderManagementService>();
+builder.Services.AddScoped<IFieldTeamRepository, FieldTeamRepository>();
+builder.Services.AddScoped<IFieldTeamService, FieldTeamService>();
 
 // Diğer servisler: ihbarı kimin üstlendiği (Routing), iş bitince ihbarı çözme (Report), kurumun saha personeli (Identity)
 builder.Services.AddTransient<ServiceKeyHandler>();
@@ -45,6 +47,13 @@ builder.Services.AddHttpClient<IReportClient, ReportClient>(client =>
 builder.Services.AddHttpClient<IIdentityClient, IdentityClient>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:IdentityService"] ?? "http://localhost:5101/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+
+// Birimin kategorileri (ekip uzmanlığı bunlardan seçilir); JWT iletilir
+builder.Services.AddHttpClient<IInstitutionClient, InstitutionClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:InstitutionService"] ?? "http://localhost:5102/");
     client.Timeout = TimeSpan.FromSeconds(5);
 });
 
@@ -97,6 +106,24 @@ builder.Services.AddAuthorization(options =>
         policy =>
         {
             policy.RequireRole(RoleNames.DepartmentManager, RoleNames.FieldStaff);
+            policy.RequireClaim("institutionId");
+        }
+    );
+
+    options.AddPolicy(
+        AuthorizationPolicyNames.FieldStaffOnly,
+        policy =>
+        {
+            policy.RequireRole(RoleNames.FieldStaff);
+            policy.RequireClaim("institutionId");
+        }
+    );
+
+    options.AddPolicy(
+        AuthorizationPolicyNames.TeamReader,
+        policy =>
+        {
+            policy.RequireRole(RoleNames.OrgManager, RoleNames.DepartmentManager);
             policy.RequireClaim("institutionId");
         }
     );

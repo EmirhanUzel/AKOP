@@ -66,13 +66,15 @@ public class WorkOrderTransitionsTests
     }
 
     [Theory]
-    [InlineData(Created, false)]
-    [InlineData(Assigned, true)]
-    [InlineData(InProgress, true)]
-    [InlineData(Completed, true)]
-    [InlineData(Cancelled, false)]
-    public void AssigneeIsRequiredOnceWorkIsHandedOver(WorkOrderStatus to, bool required)
+    [InlineData(Created, false, false)]
+    [InlineData(Assigned, true, false)]
+    [InlineData(InProgress, false, true)]
+    [InlineData(OnHold, false, true)]
+    [InlineData(Completed, false, true)]
+    [InlineData(Cancelled, false, false)]
+    public void AssignedNeedsTeamOrPerson_FieldWorkNeedsPerson(WorkOrderStatus to, bool teamOrPerson, bool person)
     {
-        Assert.Equal(required, WorkOrderTransitions.RequiresAssignee(to));
+        Assert.Equal(teamOrPerson, WorkOrderTransitions.RequiresTeamOrPerson(to));
+        Assert.Equal(person, WorkOrderTransitions.RequiresPerson(to));
     }
 }
