@@ -28,11 +28,12 @@ const has = (r: ReviewReport, code: ReviewReasonCode) => r.reasons.some((x) => x
 
 /**
  * Manuel inceleme: sistemin tek başına sonuçlandıramadığı ihbarlar, nedenleri ve yapılabilecek işlemler.
- * [unit] biriminin ihbarları ile hiçbir birimde olmayanlar görünür; ikincileri görmezsek yönlendirilemeyen ihbar sahipsiz kalır.
+ * [unit] verilirse birim hesabıdır, kendi ihbarlarını inceler. Verilmezse kurum hesabıdır: bütün kuyruğu görür,
+ * yönlendirilemeyen ya da reddedilen ihbarı bir birime atar.
  */
-export default function ReviewPage({ token, unit, onSignOut }: { token: string; unit: string; onSignOut?: () => void }) {
+export default function ReviewPage({ token, unit, onSignOut }: { token: string; unit?: string; onSignOut?: () => void }) {
   const { data: queue, error, refetch } = useLive(['review'], () => fetchReviewQueue(token), onSignOut)
-  const reports = queue?.filter((r) => !r.relevant || inUnit(r, unit))
+  const reports = unit ? queue?.filter((r) => inUnit(r, unit)) : queue
   const reason = useUrlParam('neden')
   const selectedId = useUrlParam('ihbar')
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -92,6 +93,7 @@ export default function ReviewPage({ token, unit, onSignOut }: { token: string; 
               key={selected.id}
               report={selected}
               token={token}
+              oversight={!unit}
               onChange={() => reviewed({ message: 'Kararınız kaydedildi.' })}
               onReviewed={(message) => reviewed({ message })}
               onClose={() => setUrlParam('ihbar', '')}
@@ -99,6 +101,7 @@ export default function ReviewPage({ token, unit, onSignOut }: { token: string; 
               <ReviewSummary
                 report={selected}
                 token={token}
+                oversight={!unit}
                 onRerouted={(message) => reviewed({ message })}
                 onMerged={(rootId, count) => {
                   setUrlParam('ihbar', rootId)
@@ -131,11 +134,13 @@ function Reasons({ report: r }: { report: ReviewReport }) {
 function ReviewSummary({
   report: r,
   token,
+  oversight,
   onRerouted,
   onMerged,
 }: {
   report: ReviewReport
   token: string
+  oversight: boolean
   onRerouted: (message: string) => void
   onMerged: (rootId: string, count: number) => void
 }) {
@@ -165,11 +170,13 @@ function ReviewSummary({
       )}
 
       {has(r, 'AllRejected') && (
-        <p className="org-note">Kategori yanlışsa aşağıdan düzeltin; ihbar yeni sorumlu kurumlara yönlendirilir.</p>
+        <p className="org-note">
+          {oversight ? 'İhbarı uygun bir birime atayın. Kategorisi yanlışsa o birim düzeltir.' : 'Kurum hesabı bu ihbarı başka bir birime atayabilir.'}
+        </p>
       )}
-      {has(r, 'Unrouted') && (
+      {oversight && has(r, 'Unrouted') && (
         <div>
-          <p className="org-note">Sorumlu birim sonradan eklendiyse yeniden deneyin; kategori yanlışsa aşağıdan düzeltin.</p>
+          <p className="org-note">Sorumlu birim sonradan eklendiyse yeniden yönlendirin ya da ihbarı bir biriminize atayın.</p>
           <button
             type="button"
             className="org-secondary"
@@ -184,15 +191,21 @@ function ReviewSummary({
       {r.possibleDuplicates.length > 0 && (
         <div className="pool-similar">
           <h3>Aynı sorun olabilir</h3>
-          <p className="org-note">Aynı sorunsa birleştirin: bu ihbar seçtiğiniz ihbara bağlanır, kurumlar tek kayıt görür. Hiçbir ihbar silinmez, birleştirme geri alınabilir.</p>
+          <p className="org-note">
+            {oversight
+              ? 'Birleştirmeye ihbarın birimi karar verir.'
+              : 'Aynı sorunsa birleştirin: bu ihbar seçtiğiniz ihbara bağlanır, kurumlar tek kayıt görür. Hiçbir ihbar silinmez, birleştirme geri alınabilir.'}
+          </p>
           <ul>
             {r.possibleDuplicates.map((d) => (
               <li key={d.id}>
                 <span className="pool-similar-title">{d.title || r.categoryName}</span>
                 <span className="pool-similar-meta">{d.distanceMeters} m uzakta · {relativeTime(d.createdAt)}</span>
-                <button type="button" className="org-secondary review-merge" disabled={busy} onClick={() => merge(d)}>
-                  Birleştir
-                </button>
+                {!oversight && (
+                  <button type="button" className="org-secondary review-merge" disabled={busy} onClick={() => merge(d)}>
+                    Birleştir
+                  </button>
+                )}
               </li>
             ))}
           </ul>

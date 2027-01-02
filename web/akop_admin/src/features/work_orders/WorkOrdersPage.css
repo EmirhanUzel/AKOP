@@ -96,3 +96,43 @@
 .work-moves {
   flex-wrap: wrap;
 }
+
+.work-hint {
+  margin: 10px 0 0;
+}
+
+.work-assign {
+  margin-bottom: 20px;
+}
+
+.work-assign-row {
+  display: flex;
+  gap: 8px;
+}
+
+.work-assign-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.work-assign-row button {
+  flex: none;
+  height: 44px;
+}
+
+.work-order-new,
+.work-order-link {
+  margin-bottom: 16px;
+}
+
+button.work-order-new {
+  margin-right: 10px;
+}
+
+.work-order-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 14px;
+}

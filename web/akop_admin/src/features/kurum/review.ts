@@ -97,6 +97,10 @@ export const changeCategory = (token: string, reportId: string, categoryCode: st
 export const changeDepartment = (token: string, candidateId: string, departmentId: string) =>
   post<Candidate>(`${ROUTING_API}/Candidates/${candidateId}/department`, token, { departmentId })
 
+/** Kurum hesabı: sahipsiz ya da reddedilen ihbarı kurumun bir birimine atar. */
+export const assignReport = (token: string, reportId: string, departmentId: string) =>
+  post<Routing>(`${REPORT_API}/Reports/${reportId}/assign`, token, { departmentId })
+
 /** İhbarı (bağlılarıyla) hedefin grubuna bağlar. */
 export const mergeReport = (token: string, reportId: string, targetReportId: string) =>
   post<{ rootReportId: string; reportCount: number }>(`${REPORT_API}/Reports/${reportId}/merge`, token, { targetReportId })

@@ -31,7 +31,7 @@ const TILES: Tile[] = [
     icon: 'M12 9v4M12 17h.01M10.3 4 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0Z',
     filter: { oncelik: 'Critical' },
     match: (r) => r.priority.level === 'Critical',
-    hint: (list, unit) => (unit ? `${list.filter(awaitsDecision).length} tanesi kararınızı bekliyor` : `${list.filter((r) => r.relevant).length} tanesi kurumunuza yönlendirildi`),
+    hint: (list, unit) => (unit ? `${list.filter(awaitsDecision).length} tanesi karar bekliyor` : `${list.filter((r) => r.relevant).length} tanesi kurumunuza yönlendirildi`),
   },
   {
     id: 'pending',
@@ -47,7 +47,7 @@ const TILES: Tile[] = [
     icon: 'M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4',
     filter: { durum: 'InProgress' },
     match: (r) => r.status === 'InProgress',
-    hint: (list, unit) => `${list.filter((r) => r.candidate?.status === 'Accepted').length} tanesini ${unit ? 'biriminiz' : 'kurumunuz'} üstlendi`,
+    hint: (list, unit) => `${list.filter((r) => r.candidate?.status === 'Accepted').length} tanesini ${unit ? 'birim' : 'kurumunuz'} üstlendi`,
   },
   {
     id: 'relevant',
@@ -72,13 +72,13 @@ function countByCategory(reports: PoolReport[]) {
   return [...counts.values()].sort((a, b) => b.count - a.count)
 }
 
-type Props = { token: string; unit?: string; onSignOut?: () => void }
+type Props = { token: string; unit?: string; oversight?: boolean; onSignOut?: () => void }
 
 /**
  * İlk ekran: ihbar sayıları, haritası ve kategori dağılımı. [unit] verilirse o birimin ihbarları ve karar bekleyenleri;
- * verilmezse kurumun bütün havuzu ve birimlerin durumu.
+ * verilmezse kurumun bütün havuzu ve birimlerin durumu. [oversight] kurum hesabıdır, karar vermez.
  */
-export default function SummaryPage({ token, unit, onSignOut }: Props) {
+export default function SummaryPage({ token, unit, oversight = !unit, onSignOut }: Props) {
   const { data: pool, error, refetch } = useLive(['pool'], () => fetchPool(token), onSignOut)
   const reports = useMemo(() => (unit ? pool?.filter((r) => inUnit(r, unit)) : pool), [pool, unit])
   const categories = countByCategory(reports ?? [])
@@ -118,7 +118,7 @@ export default function SummaryPage({ token, unit, onSignOut }: Props) {
 
             {unit && <section className="org-card summary-decisions" aria-labelledby="summary-decision-title">
               <div className="summary-head">
-                <h2 id="summary-decision-title">Kararınızı bekleyenler</h2>
+                <h2 id="summary-decision-title">{oversight ? 'Karar bekleyenler' : 'Kararınızı bekleyenler'}</h2>
                 {decisions.length > DECISION_LIMIT && (
                   <button type="button" className="org-secondary" onClick={() => openTab('pool', { durum: 'Pending' })}>
                     Tümünü gör
@@ -126,7 +126,7 @@ export default function SummaryPage({ token, unit, onSignOut }: Props) {
                 )}
               </div>
               {decisions.length === 0 ? (
-                <p className="org-note">Kararınızı bekleyen ihbar yok.</p>
+                <p className="org-note">Karar bekleyen ihbar yok.</p>
               ) : (
                 <ul className="pool-list">
                   {decisions.slice(0, DECISION_LIMIT).map((r) => (

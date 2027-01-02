@@ -38,7 +38,8 @@ const onPost = (name: string, json: unknown, next?: () => void) => (init: Reques
   return { json }
 }
 
-function setup(routes: Parameters<typeof mockFetch>[0] = {}) {
+/** Varsayılan birim hesabıdır; [unit] boşsa kurum hesabı. */
+function setup(routes: Parameters<typeof mockFetch>[0] = {}, unit = 'Fen İşleri Müdürlüğü') {
   const tools = Object.fromEntries(['a', 'b'].map((id) => [`GET /report/api/Reports/${id}/info-requests`, () => ({ json: infoRequests })]))
   mockFetch({
     'GET /report/api/Reports/review-queue': () => ({ json: queue }),
@@ -49,7 +50,7 @@ function setup(routes: Parameters<typeof mockFetch>[0] = {}) {
     ...tools,
     ...routes,
   })
-  render(<ReviewPage token="t" unit="Fen İşleri Müdürlüğü" />)
+  render(<ReviewPage token="t" unit={unit} />)
 }
 
 const open = async (title: RegExp) => fireEvent.click(await screen.findByRole('button', { name: title }))
@@ -62,8 +63,8 @@ beforeEach(() => {
 })
 
 describe('manuel inceleme', () => {
-  it('öncelik sırasında listeler, nedene göre süzer', async () => {
-    setup()
+  it('kurum hesabı bütün kuyruğu görür: öncelik sırasında listeler, nedene göre süzer', async () => {
+    setup({}, '')
     await screen.findByRole('button', { name: 'Tümü (2)' })
     const titles = () => [...document.querySelectorAll('.pool-item-title')].map((x) => x.textContent)
     expect(titles()).toEqual(['Çukur', 'Yol çökmesi'])
@@ -72,10 +73,10 @@ describe('manuel inceleme', () => {
   })
 
   it('başka birimin ihbarı bu birimin incelemesinde görünmez', async () => {
-    candidates = [{ ...candidates[0], departmentName: 'Temizlik İşleri Müdürlüğü' }]
+    candidates = [...candidates, { ...candidates[0], id: 'c2', reportId: 'b', departmentName: 'Temizlik İşleri Müdürlüğü' }]
     setup()
     expect(await screen.findByRole('button', { name: 'Tümü (1)' })).toBeTruthy()
-    expect(document.querySelector('.pool-item-title')?.textContent).toBe('Yol çökmesi')
+    expect(document.querySelector('.pool-item-title')?.textContent).toBe('Çukur')
   })
 
   it('servis kapalıysa sunucunun mesajını gösterir', async () => {
@@ -84,6 +85,7 @@ describe('manuel inceleme', () => {
   })
 
   it('birleştirir, ana ihbarı açar ve geri alabilir', async () => {
+    candidates = [...candidates, { ...candidates[0], id: 'c2', reportId: 'b' }]
     setup({
       'POST /report/api/Reports/a/merge': onPost('merge', { rootReportId: 'b', reportCount: 2 }, () => (queue = [CATLAK])),
       'POST /report/api/Reports/a/unlink': onPost('unlink', { rootReportId: 'a', reportCount: 1 }, () => (queue = [CATLAK, CUKUR])),
@@ -133,13 +135,16 @@ describe('manuel inceleme', () => {
     expect(sent.category).toEqual({ categoryCode: 'WASTE', subcategoryCode: 'OVERFLOWING_BIN' })
   })
 
-  it('birimi değiştirir; şu anki birim seçenek değildir, aday olunmayan ihbarda bölüm yok', async () => {
-    setup({ 'POST /routing/api/Candidates/c1/department': onPost('department', {}) })
+  it('kurum hesabı ihbarı dağıtır: birimdeki ihbarı aktarır, sahipsiz ihbarı atar', async () => {
+    setup({
+      'POST /routing/api/Candidates/c1/department': onPost('department', {}),
+      'POST /report/api/Reports/b/assign': onPost('assign', {}),
+    }, '')
     await open(/Çukur/)
     const select = await screen.findByLabelText('Yeni birim') as HTMLSelectElement
     expect([...select.options].map((o) => o.text)).toEqual(['Birim seçin', 'Temizlik İşleri Müdürlüğü'])
     fireEvent.change(select, { target: { value: 'd2' } })
-    fireEvent.click(screen.getByText('Birimi kaydet'))
+    fireEvent.click(screen.getByRole('button', { name: 'Yönlendir' }))
     expect(await screen.findByText('İhbar Temizlik İşleri Müdürlüğü birimine aktarıldı.')).toBeTruthy()
     expect(sent.department).toEqual({ departmentId: 'd2' })
 
@@ -148,8 +153,25 @@ describe('manuel inceleme', () => {
     const detail = screen.getByRole('region', { name: 'Yol çökmesi' })
     expect(detail.querySelectorAll('.review-summary')).toHaveLength(1)
     expect(within(detail).queryByText(/42 m uzakta/)).toBeNull()
+    fireEvent.change(await within(detail).findByLabelText('Yeni birim'), { target: { value: 'd1' } })
+    fireEvent.click(within(detail).getByRole('button', { name: 'Ata' }))
+    expect(await screen.findByText('İhbar Fen İşleri Müdürlüğü birimine atandı.')).toBeTruthy()
+    expect(sent.assign).toEqual({ departmentId: 'd1' })
+  })
+
+  it('işlemler role göre ayrılır: birleştirme ve düzeltme birimde, dağıtma kurumda', async () => {
+    setup({}, '')
+    await open(/Çukur/)
+    await screen.findByLabelText('Yeni birim')
+    for (const name of ['Üstlen', 'Birleştir']) expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(screen.queryByText('Kategoriyi değiştir')).toBeNull()
+  })
+
+  it('birim hesabında birim değiştirme yoktur', async () => {
+    setup()
+    await open(/Çukur/)
     await screen.findByText('Kategoriyi değiştir')
-    expect(screen.queryByText('Birimi değiştir')).toBeNull()
+    expect(screen.queryByLabelText('Yeni birim')).toBeNull()
   })
 
   it('ek bilgi ister: en az 10 karakter, sonra form kapanıp yanıt beklenir', async () => {
@@ -182,7 +204,7 @@ describe('manuel inceleme', () => {
   })
 
   it('yönlendirilemeyen ihbarı yeniden yönlendirir', async () => {
-    setup({ 'POST /report/api/Reports/b/reroute': onPost('reroute', { state: 'Unrouted', organizations: [] }) })
+    setup({ 'POST /report/api/Reports/b/reroute': onPost('reroute', { state: 'Unrouted', organizations: [] }) }, '')
     await open(/Yol çökmesi/)
     fireEvent.click(screen.getByRole('button', { name: 'Yeniden yönlendir' }))
     expect(await screen.findByText('Bu kategori ve konum için değerlendirecek kurum bulunamadı.')).toBeTruthy()
@@ -193,7 +215,7 @@ describe('manuel inceleme', () => {
     await open(/Çukur/)
     fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }))
     expect(await screen.findByText('Kararınız kaydedildi.')).toBeTruthy()
-    expect(await screen.findByRole('button', { name: 'Tümü (1)' })).toBeTruthy()
+    expect(await screen.findByText('İnceleme bekleyen ihbar yok.')).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Çukur' })).toBeNull()
   })
 })
