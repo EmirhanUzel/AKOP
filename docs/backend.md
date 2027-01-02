@@ -59,7 +59,7 @@ ile girilir. Komutlar ilgili servisin klasöründe çalıştırılır
 
 - **JWT değerleri beş serviste aynı olmalı.** Token'ı IdentityService üretir,
   diğerleri aynı anahtarla doğrular.
-- **`ServiceAuth:Key` dört serviste aynı olmalı.** WorkOrderService bu anahtarla Routing'e (üstlenen birim) ve Report'a (iş bitince çözme) gider. Servisler arası uçlar
+- **`ServiceAuth:Key` dört serviste aynı olmalı.** WorkOrderService bu anahtarla Routing'e (üstlenen birim) ve Report'a (iş bitince çözme) gider; Report da saha personelinin ihbarı görebilmesi için WorkOrder'a. Servisler arası uçlar
   (`/internal/*` ve `responsible`) bu anahtarı `X-Service-Key` başlığında ister.
   Vatandaşın ya da kurumun JWT'si bu uçları açmaz. Anahtar yoksa bu uçlar 503 döner.
   Rastgele bir değer yeterli, ör. `openssl rand -base64 32`.
@@ -211,6 +211,7 @@ Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin i
 | Uç | Rol | Açıklama |
 |---|---|---|
 | `GET /api/Reports/pool` | hepsi | Kurumun ilindeki ana ihbarlar (birim hesabında yalnızca birime yönlendirilenler), öncelik sırasıyla; `imageUrls`, `awaitingInfo`, `reporterCount` ve bağlı ihbarlar (`similarReports`: id, title, status, createdAt, distanceMeters, similarity) ile. "N kişi bildirdi" farklı vatandaşları sayar |
+| `GET /api/Reports/pool/{id}` | hepsi | Tek ana ihbar, havuz kartıyla aynı biçimde. Saha personeli yalnızca kendisine iş emri atanmış (açık ya da kapanmış) ihbarı, birim hesabı yalnızca birimine yönlendirileni görür; gerisi 404. WorkOrderService kapalıysa saha personeline 503 |
 | `GET /api/Reports/pool/{id}/images/{imageId}` | hepsi | İhbar fotoğrafı (yalnızca kurumun ilindeki ihbarlar) |
 | `POST /api/Reports/{id}/info-requests` | DepartmentManager | Vatandaştan ek bilgi iste `{ question }` (10–500 karakter). Açık talep varsa 409 |
 | `GET /api/Reports/{id}/info-requests` | hepsi | İhbarın ek bilgi talepleri ve yanıtları |
@@ -241,6 +242,7 @@ Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin i
 | `POST /internal/routes/{reportId}/reroute` | ReportService (kategori düzeltme, gruptan ayırma) |
 | `POST /internal/routes/{reportId}/assign` | ReportService (kurum ihbarı birime atadı) |
 | `POST /internal/reports/{id}/accepted` | RoutingService |
+| `GET /internal/work-orders/assigned?reportId=&organizationId=&userId=` | ReportService (saha personeli ihbarı görebilir mi) `{ assigned }` |
 | `POST /internal/reports/{id}/resolved` | WorkOrderService (iş emri tamamlandı) `{ organizationId, departmentId }`; zaten çözüldüyse değişmez |
 
 ### Öncelik

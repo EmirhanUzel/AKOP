@@ -77,6 +77,13 @@ builder.Services.AddHttpClient<IRoutingClient, RoutingClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(5);
 }).AddHttpMessageHandler<ServiceKeyHandler>();
 
+// Saha personelinin ihbarı görebilmesi için: ihbar ona atanmış mı
+builder.Services.AddHttpClient<IWorkOrderClient, WorkOrderClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["ServiceUrls:WorkOrderService"] ?? "http://localhost:5105/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+}).AddHttpMessageHandler<ServiceKeyHandler>();
+
 // Kurum kullanıcısının JWT'si iletilir; servis anahtarı gerekmez
 builder.Services.AddHttpClient<IOrganizationClient, OrganizationClient>(client =>
 {

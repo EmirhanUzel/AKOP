@@ -509,6 +509,31 @@ public class ReportService : IReportService
         var roots = await OnlyDepartmentsAsync((await _reportRepository.GetRootsWithCityAsync())
             .Where(report => PlaceName.Normalize(report.City) == city)
             .ToList(), department);
+
+        return (await ToPoolItemsAsync(roots))
+            .OrderByDescending(report => report.Priority.Score)
+            .ThenBy(report => report.CreatedAt)
+            .ToList();
+    }
+
+    public async Task<PoolReportDto?> GetPoolItemAsync(Guid reportId, string organizationCity, DepartmentScope? department = null)
+    {
+        var report = await _reportRepository.GetWithImagesAsync(reportId);
+
+        if (report == null || report.DuplicateOfReportId != null
+            || PlaceName.Normalize(report.City) != PlaceName.Normalize(organizationCity))
+        {
+            return null;
+        }
+
+        var roots = await OnlyDepartmentsAsync(new List<Report> { report }, department);
+
+        return roots.Count == 0 ? null : (await ToPoolItemsAsync(roots)).Single();
+    }
+
+    // Havuz kartı: bağlı ihbar ve farklı bildiren sayısı, ek bilgi bekleniyor mu, öncelik, benzer ihbarlar
+    private async Task<List<PoolReportDto>> ToPoolItemsAsync(List<Report> roots)
+    {
         var rootIds = roots.Select(report => report.Id).ToList();
         var linkedCounts = await _reportRepository.CountLinkedAsync(rootIds);
         var reporterCounts = await _reportRepository.CountReportersAsync(rootIds);
@@ -528,8 +553,6 @@ public class ReportService : IReportService
                 item.SimilarReports = PoolItems.SimilarReports(report, linked[report.Id]);
                 return item;
             })
-            .OrderByDescending(report => report.Priority.Score)
-            .ThenBy(report => report.CreatedAt)
             .ToList();
     }
 

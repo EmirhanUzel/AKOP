@@ -529,7 +529,7 @@ public class ReportReviewServiceTests
         public Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId) => Task.FromResult(Reports.Where(r => r.DuplicateOfReportId == rootReportId).ToList());
         public Task<List<Report>> GetLinkedWithImagesAsync(IReadOnlyCollection<Guid> rootReportIds) => Task.FromResult(Reports.Where(r => r.DuplicateOfReportId != null && rootReportIds.Contains(r.DuplicateOfReportId.Value)).ToList());
         public Task<int> CountLinkedAsync(Guid rootReportId) => Task.FromResult(Reports.Count(r => r.DuplicateOfReportId == rootReportId));
-        public Task<Dictionary<Guid, int>> CountReportersAsync(IReadOnlyCollection<Guid> rootReportIds) => throw new NotImplementedException();
+        public Task<Dictionary<Guid, int>> CountReportersAsync(IReadOnlyCollection<Guid> rootReportIds) => Task.FromResult(rootReportIds.ToDictionary(id => id, _ => 1));
         public void AddLinkEvent(ReportLinkEvent linkEvent) => Events.Add(linkEvent);
         public List<ReportCategoryChange> CategoryChanges { get; } = new();
         public void AddCategoryChange(ReportCategoryChange change) => CategoryChanges.Add(change);
@@ -551,10 +551,11 @@ public class ReportReviewServiceTests
         public Task<ReportImage?> GetCitizenImageAsync(Guid reportId, Guid imageId, string citizenId) => throw new NotSupportedException();
         public Task<List<NearbyReport>> GetNearbyOpenAsync(Point point, double radiusMeters, string? categoryCode, int limit) => throw new NotSupportedException();
         public Task<Report?> GetByIdAsync(Guid reportId) => GetForUpdateAsync(reportId);
-        public Task<Dictionary<Guid, int>> CountLinkedAsync(IReadOnlyCollection<Guid> rootReportIds) => throw new NotSupportedException();
+        public Task<Dictionary<Guid, int>> CountLinkedAsync(IReadOnlyCollection<Guid> rootReportIds) => Task.FromResult(rootReportIds.ToDictionary(id => id, id => Reports.Count(r => r.DuplicateOfReportId == id)));
         public Task<Dictionary<Guid, Report>> GetByIdsAsync(IReadOnlyCollection<Guid> reportIds) => throw new NotSupportedException();
         public Task<List<float[]>> GetGroupEmbeddingsAsync(Guid rootReportId) => throw new NotSupportedException();
         public Task<List<Report>> GetRootsWithCityAsync() => throw new NotSupportedException();
+        public Task<Report?> GetWithImagesAsync(Guid reportId) => GetByIdAsync(reportId);
         public Task<bool> MarkInProgressAsync(Guid reportId) => throw new NotSupportedException();
 
         // Ek bilgi talepleri

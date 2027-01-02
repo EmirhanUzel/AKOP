@@ -18,6 +18,7 @@ public interface IReportRepository
     Task<Dictionary<Guid, Report>> GetByIdsAsync(IReadOnlyCollection<Guid> reportIds);
     Task<List<float[]>> GetGroupEmbeddingsAsync(Guid rootReportId);
     Task<List<Report>> GetRootsWithCityAsync();
+    Task<Report?> GetWithImagesAsync(Guid reportId);
     Task<bool> MarkInProgressAsync(Guid reportId);
     Task<Report?> GetForUpdateAsync(Guid reportId);
     Task<List<Report>> GetLinkedForUpdateAsync(Guid rootReportId);

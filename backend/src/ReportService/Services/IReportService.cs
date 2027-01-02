@@ -13,6 +13,8 @@ public interface IReportService
     Task<ReportImageFile?> GetImageAsync(Guid reportId, Guid imageId, string citizenId);
     // department verilirse (birim hesabı) yalnızca birimin aday olduğu ihbarlar
     Task<List<PoolReportDto>> GetPoolAsync(string organizationCity, DepartmentScope? department = null);
+    // Havuzdaki tek ana ihbar (havuzla aynı biçim); ilde değilse, bağlı ihbarsa ya da birime yönlendirilmemişse null
+    Task<PoolReportDto?> GetPoolItemAsync(Guid reportId, string organizationCity, DepartmentScope? department = null);
     Task<List<ReviewQueueItemDto>> GetReviewQueueAsync(string organizationCity, DepartmentScope? department = null);
     Task<ReportImageFile?> GetPoolImageAsync(Guid reportId, Guid imageId, string organizationCity);
     Task<bool> MarkAcceptedAsync(Guid reportId);
