@@ -111,6 +111,14 @@ public class ReportRepository : IReportRepository
 
     // Havuz: il/ilçesi bulunmuş ana ihbarlar (bağlı ihbarlar ana ihbarın içinde sayılır).
     // shortcut: il karşılaştırması Türkçe karakterden bağımsız olduğu için bellekte yapılır; ihbar sayısı büyüyünce normalize il kolonu gerekir
+    public async Task<Report?> GetWithImagesAsync(Guid reportId)
+    {
+        return await _reportDbContext.Reports
+            .AsNoTracking()
+            .Include(report => report.Images)
+            .FirstOrDefaultAsync(report => report.Id == reportId);
+    }
+
     public async Task<List<Report>> GetRootsWithCityAsync()
     {
         return await _reportDbContext.Reports

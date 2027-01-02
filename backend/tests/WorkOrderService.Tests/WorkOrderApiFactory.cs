@@ -24,7 +24,21 @@ public class WorkOrderApiFactory : WebApplicationFactory<Program>
     private const string Issuer = "AKOP.IdentityService";
     private const string Audience = "AKOP";
 
+    public const string ServiceKey = "test-service-key";
+
     private readonly string _databaseName = Guid.NewGuid().ToString();
+
+    public HttpClient ServiceClient(string? key = ServiceKey)
+    {
+        var client = CreateClient();
+
+        if (key != null)
+        {
+            client.DefaultRequestHeaders.Add("X-Service-Key", key);
+        }
+
+        return client;
+    }
 
     // Diğer servisler sahte: testler üstleneni, çözülen ihbarları ve kurumun personelini buradan ayarlar/okur
     public FakeRoutingClient Routing { get; } = new();
@@ -38,6 +52,7 @@ public class WorkOrderApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Issuer", Issuer);
         builder.UseSetting("Jwt:Audience", Audience);
         builder.UseSetting("ConnectionStrings:WorkOrderDb", "Host=unused");
+        builder.UseSetting("ServiceAuth:Key", ServiceKey);
 
         builder.ConfigureTestServices(services =>
         {

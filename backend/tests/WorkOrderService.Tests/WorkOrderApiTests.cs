@@ -311,4 +311,56 @@ public class WorkOrderApiTests : IDisposable
         await Assign(workOrder.Id, Veli, "İstemcinin yazdığı ad");
         Assert.Equal("Veli Demir", (await Get(_fen, workOrder.Id)).AssignedToName);
     }
+
+    private async Task<bool> IsAssigned(Guid reportId, Guid organizationId, string userId)
+    {
+        var result = await _factory.ServiceClient()
+            .GetFromJsonAsync<Dictionary<string, bool>>(
+                $"/internal/work-orders/assigned?reportId={reportId}&organizationId={organizationId}&userId={userId}");
+
+        return result!["assigned"];
+    }
+
+    [Fact]
+    public async Task InternalAssigned_TrueOnlyForAssigneeInSameOrganization()
+    {
+        var workOrder = await Create();
+        await Assign(workOrder.Id, Ali);
+
+        Assert.True(await IsAssigned(workOrder.ReportId, Cankaya, Ali));
+        Assert.False(await IsAssigned(workOrder.ReportId, Cankaya, Veli));
+        Assert.False(await IsAssigned(workOrder.ReportId, Buyuksehir, Ali));
+        Assert.False(await IsAssigned(Guid.NewGuid(), Cankaya, Ali));
+    }
+
+    [Fact]
+    public async Task InternalAssigned_StaysTrueAfterCompletion()
+    {
+        var workOrder = await Create();
+        await Assign(workOrder.Id, Ali);
+        await Status(Staff(Ali), workOrder.Id, "InProgress");
+        await Status(Staff(Ali), workOrder.Id, "Completed");
+
+        Assert.True(await IsAssigned(workOrder.ReportId, Cankaya, Ali));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("yanlis-anahtar")]
+    public async Task InternalAssigned_WithoutValidServiceKey_Is401(string? key)
+    {
+        var response = await _factory.ServiceClient(key)
+            .GetAsync($"/internal/work-orders/assigned?reportId={Guid.NewGuid()}&organizationId={Cankaya}&userId={Ali}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task InternalAssigned_FieldStaffTokenCannotCallIt()
+    {
+        var response = await Staff(Ali)
+            .GetAsync($"/internal/work-orders/assigned?reportId={Guid.NewGuid()}&organizationId={Cankaya}&userId={Ali}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }

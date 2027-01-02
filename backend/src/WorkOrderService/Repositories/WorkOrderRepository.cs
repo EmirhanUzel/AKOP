@@ -22,6 +22,14 @@ public class WorkOrderRepository : IWorkOrderRepository
             workOrder.Status != WorkOrderStatus.Cancelled);
     }
 
+    public async Task<bool> IsAssignedAsync(Guid reportId, Guid organizationId, string userId)
+    {
+        return await _dbContext.WorkOrders.AnyAsync(workOrder =>
+            workOrder.ReportId == reportId &&
+            workOrder.OrganizationId == organizationId &&
+            workOrder.AssignedToUserId == userId);
+    }
+
     // Kurum her zaman süzülür; birim ve atanan kişi verilirse onlar da
     public async Task<List<WorkOrder>> ListAsync(
         Guid organizationId, Guid? departmentId, string? assignedToUserId, WorkOrderStatus? status, Guid? reportId)
