@@ -21,6 +21,9 @@ public class WorkOrder
     public string? AssignedToUserId { get; set; }
     public string? AssignedToName { get; set; }
 
+    // Atanan kişinin o anki ekibi; kişi seçilince kendiliğinden dolar. Ekip raporu ve ekip doluluğu bununla okunur
+    public Guid? AssignedTeamId { get; set; }
+
     // Planlanan bitiş; geçerse panelde "gecikti" gösterilir
     public DateTime? DueAt { get; set; }
 

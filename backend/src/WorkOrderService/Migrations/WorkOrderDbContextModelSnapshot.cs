@@ -22,10 +22,161 @@ namespace WorkOrderService.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("WorkOrderService.Models.FieldTeam", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LeaderUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("DepartmentId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("FieldTeams");
+                });
+
+            modelBuilder.Entity("WorkOrderService.Models.StaffLeave", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "UserId", "StartsAt");
+
+                    b.ToTable("StaffLeaves", t =>
+                        {
+                            t.HasCheckConstraint("CK_StaffLeaves_Range", "\"EndsAt\" > \"StartsAt\"");
+                        });
+                });
+
+            modelBuilder.Entity("WorkOrderService.Models.TeamMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MaxOpenWorkOrders")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StatusNote")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("OrganizationId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("TeamMembers", t =>
+                        {
+                            t.HasCheckConstraint("CK_TeamMembers_MaxOpenWorkOrders", "\"MaxOpenWorkOrders\" BETWEEN 1 AND 50");
+                        });
+                });
+
+            modelBuilder.Entity("WorkOrderService.Models.TeamSkill", b =>
+                {
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CategoryCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("TeamId", "CategoryCode");
+
+                    b.HasIndex("CategoryCode");
+
+                    b.ToTable("TeamSkills");
+                });
+
             modelBuilder.Entity("WorkOrderService.Models.WorkOrder", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedTeamId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("AssignedToName")
@@ -80,6 +231,10 @@ namespace WorkOrderService.Migrations
 
                     b.HasIndex("ReportId");
 
+                    b.HasIndex("AssignedTeamId", "Status");
+
+                    b.HasIndex("AssignedToUserId", "Status");
+
                     b.HasIndex("DepartmentId", "Status");
 
                     b.HasIndex(new[] { "ReportId" }, "IX_WorkOrders_ReportId_Open")
@@ -130,6 +285,36 @@ namespace WorkOrderService.Migrations
                     b.ToTable("WorkOrderEvents");
                 });
 
+            modelBuilder.Entity("WorkOrderService.Models.TeamMember", b =>
+                {
+                    b.HasOne("WorkOrderService.Models.FieldTeam", "Team")
+                        .WithMany("Members")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("WorkOrderService.Models.TeamSkill", b =>
+                {
+                    b.HasOne("WorkOrderService.Models.FieldTeam", "Team")
+                        .WithMany("Skills")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("WorkOrderService.Models.WorkOrder", b =>
+                {
+                    b.HasOne("WorkOrderService.Models.FieldTeam", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedTeamId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("WorkOrderService.Models.WorkOrderEvent", b =>
                 {
                     b.HasOne("WorkOrderService.Models.WorkOrder", "WorkOrder")
@@ -139,6 +324,13 @@ namespace WorkOrderService.Migrations
                         .IsRequired();
 
                     b.Navigation("WorkOrder");
+                });
+
+            modelBuilder.Entity("WorkOrderService.Models.FieldTeam", b =>
+                {
+                    b.Navigation("Members");
+
+                    b.Navigation("Skills");
                 });
 
             modelBuilder.Entity("WorkOrderService.Models.WorkOrder", b =>

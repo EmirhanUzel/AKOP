@@ -206,6 +206,18 @@ Bir ihbarın aynı anda tek açık iş emri olur.
 
 Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin iş emri 404.
 
+### Saha ekipleri (WorkOrderService, model; uçlar sonraki PR'da)
+
+| Tablo | Ne tutar |
+|---|---|
+| `FieldTeams` | Birimin ekibi: ad (birimde tekil), lider, aktif/pasif. Ekip silinmez, pasif yapılır |
+| `TeamMembers` | Ekipteki saha personeli: kapasite (`MaxOpenWorkOrders`, varsayılan 5, 1–50), elle durum (`Available`/`Unavailable` + not). Bir kişi kurumda tek ekipte |
+| `TeamSkills` | Ekibin uzmanlığı: ihbar kategori kodları |
+| `StaffLeaves` | Kişinin izinleri `[StartsAt, EndsAt)`; ekip değiştirse de geçerli |
+
+`WorkOrders.AssignedTeamId`: atanan kişinin ekibi. Kurallar `Models/StaffAvailability.cs`'de: kişi ekip pasifse,
+elle "müsait değil" yapıldıysa ya da izinliyse iş alamaz; açık iş emri sayısı kapasitesine ulaştıysa da alamaz.
+
 ### Kurum (OrgManager, DepartmentManager, FieldStaff)
 
 | Uç | Rol | Açıklama |
