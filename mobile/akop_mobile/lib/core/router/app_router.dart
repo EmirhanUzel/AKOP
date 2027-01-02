@@ -17,6 +17,8 @@ import '../../features/profile/presentation/change_password_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/shell/app_shell.dart';
 import '../../features/shell/role_home.dart';
+import '../../features/work_orders/domain/work_order.dart';
+import '../../features/work_orders/presentation/task_detail_screen.dart';
 
 const _authPaths = {'/giris', '/kayit'};
 const _splash = '/yukleniyor';
@@ -53,6 +55,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/profil/sifre', builder: (_, _) => const ChangePasswordScreen()),
       GoRoute(path: '/ihbar', builder: (_, state) => ReportDetailScreen(report: state.extra! as Report)),
+      GoRoute(path: '/gorev', builder: (_, state) => TaskDetailScreen(initial: state.extra! as WorkOrder)),
       GoRoute(path: '/yeni/foto', builder: (_, _) => const PhotoStep()),
       GoRoute(path: '/yeni/konum', builder: (_, _) => const LocationStep()),
       GoRoute(path: '/yeni/detay', builder: (_, _) => const DetailStep()),
