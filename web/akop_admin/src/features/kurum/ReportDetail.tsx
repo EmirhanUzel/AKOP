@@ -6,6 +6,7 @@ import {
   rejectCandidate,
   REJECT_MIN_LENGTH,
   relativeTime,
+  resolveReport,
   similarityPercent,
   STATUS_LABEL,
   type PoolReport,
@@ -118,7 +119,7 @@ export default function ReportDetail({
       {r.similarReports.length > 0 && (
         <div className="pool-similar">
           <h3>Benzer ihbarlar ({r.similarReports.length})</h3>
-          <p className="org-note">Yakın konumda, aynı soruna ait olabilecek ihbarlar.</p>
+          <p className="org-note">Bu ihbara bağlanan ihbarlar. Silinmezler, kayıtları durur.</p>
           <ul>
             {r.similarReports.map((s) => (
               <li key={s.id}>
@@ -126,14 +127,14 @@ export default function ReportDetail({
                 <span className="pool-similar-meta">
                   {Math.round(s.distanceMeters)} m uzakta · {relativeTime(s.createdAt)} · {STATUS_LABEL[s.status]}
                 </span>
-                <span className="pool-similar-score" title="Görsel ve konum benzerliği">{similarityPercent(s.similarity)} benzer</span>
+                {s.similarity !== null && <span className="pool-similar-score" title="Fotoğraf benzerliği">{similarityPercent(s.similarity)} benzer</span>}
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      {/* shortcut: havuz bağlı ihbarların yalnızca sayısını döner; backend similarReports'u doldurunca yukarıdaki liste görünür */}
+      {/* İnceleme kuyruğu bağlı ihbarların yalnızca sayısını döner */}
       {r.duplicateCount > 0 && r.similarReports.length === 0 && (
         <p className="pool-merged">Bu ihbara {r.duplicateCount} ihbar daha bağlı. Bağlanan ihbarlar silinmez, kayıtları durur.</p>
       )}
@@ -206,7 +207,19 @@ function Decision({
       (x) => ({ ...x, candidate: { ...candidate, status: 'Rejected' } }),
     )
 
-  if (candidate.status === 'Accepted') return <p className="pool-decision pool-decision-ok" role="status">Kurumunuz bu ihbarı üstlendi.</p>
+  const resolve = () => decide(() => resolveReport(token, r.id), (x) => ({ ...x, status: 'Resolved' }))
+
+  if (candidate.status === 'Accepted') {
+    return (
+      <div className="pool-decide">
+        <p className="pool-decision pool-decision-ok" role="status">Kurumunuz bu ihbarı {r.status === 'Resolved' ? 'çözdü' : 'üstlendi'}.</p>
+        {error && <p className="org-form-error" role="alert">{error}</p>}
+        {!oversight && r.status === 'InProgress' && (
+          <button type="button" className="org-primary" disabled={busy} onClick={resolve}>{busy ? 'Gönderiliyor…' : 'Çözüldü'}</button>
+        )}
+      </div>
+    )
+  }
   if (candidate.status === 'Rejected') return <p className="pool-decision" role="status">Bu ihbarı reddettiniz.</p>
   if (candidate.status === 'Withdrawn') {
     return <p className="pool-decision" role="status">Bu ihbar artık kurumunuza yönlendirilmiyor (kategorisi düzeltildi).</p>

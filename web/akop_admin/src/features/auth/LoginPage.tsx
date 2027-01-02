@@ -40,7 +40,7 @@ export default function LoginPage({ kind, onLoggedIn }: { kind: LoginKind; onLog
         method: 'POST',
         body: JSON.stringify({ email: email.trim(), password }),
       })
-      if (res.role !== copy.role) {
+      if (!copy.roles.includes(res.role)) {
         setFormError(copy.denied)
         return
       }

@@ -90,7 +90,7 @@ describe('LoginPage (kurum)', () => {
     const onLoggedIn = vi.fn()
     render(<LoginPage kind="kurum" onLoggedIn={onLoggedIn} />)
     fill('admin@akop.test', 'Gizli123!')
-    expect(await screen.findByText('Bu sayfadan yalnızca kurum hesapları giriş yapabilir.')).toBeTruthy()
+    expect(await screen.findByText('Bu sayfadan yalnızca kurum ve birim hesapları giriş yapabilir.')).toBeTruthy()
     expect(onLoggedIn).not.toHaveBeenCalled()
   })
 

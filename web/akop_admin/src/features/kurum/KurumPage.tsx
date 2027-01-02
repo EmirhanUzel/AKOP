@@ -7,6 +7,7 @@ import DepartmentsSection from './DepartmentsSection'
 import PoolPage from './PoolPage'
 import ReviewPage from './ReviewPage'
 import SummaryPage from './SummaryPage'
+import WorkOrdersPage from '../work_orders/WorkOrdersPage'
 import '../organizations/OrganizationsPage.css'
 import './KurumPage.css'
 
@@ -19,7 +20,7 @@ type Organization = {
   createdAt: string
 }
 
-type KurumTab = 'summary' | 'pool' | 'review' | 'org'
+type KurumTab = 'summary' | 'pool' | 'review' | 'orders' | 'org'
 
 type Tab = { id: KurumTab; label: string }
 
@@ -27,6 +28,7 @@ type Tab = { id: KurumTab; label: string }
 const ORG_TABS: Tab[] = [
   { id: 'summary', label: 'Özet' },
   { id: 'pool', label: 'İhbar havuzu' },
+  { id: 'orders', label: 'İş emirleri' },
   { id: 'org', label: 'Kurumum' },
 ]
 
@@ -69,9 +71,10 @@ export default function KurumPage({ token, onSignOut }: { token: string; onSignO
           <button type="button" className="org-secondary" onClick={() => openUnit('')}>Kurum görünümüne dön</button>
         </div>
       )}
-      {tab === 'summary' && <SummaryPage key={unit} token={token} unit={unit} orgName={org?.name} onSignOut={onSignOut} />}
+      {tab === 'summary' && <SummaryPage key={unit} token={token} unit={unit} onSignOut={onSignOut} />}
       {tab === 'pool' && <PoolPage key={unit} token={token} unit={unit} onSignOut={onSignOut} />}
       {tab === 'review' && <ReviewPage key={unit} token={token} unit={unit} onSignOut={onSignOut} />}
+      {tab === 'orders' && <WorkOrdersPage token={token} onSignOut={onSignOut} />}
       {tab === 'org' && (
         <section className="org-card kurum-head" aria-labelledby="kurum-title">
           <span className="kurum-initials" aria-hidden="true">{org ? initials(org.name) : ''}</span>

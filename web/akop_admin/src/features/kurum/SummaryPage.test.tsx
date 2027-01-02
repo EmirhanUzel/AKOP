@@ -1,10 +1,17 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { POOL_SAMPLE } from '../../test/poolSample'
 import { fetchPool } from './pool'
+import { deleteNote, fetchNotes, saveNote } from './mapNotes'
 import SummaryPage from './SummaryPage'
 
 vi.mock('./pool', async (importOriginal) => ({ ...(await importOriginal<typeof import('./pool')>()), fetchPool: vi.fn() }))
+vi.mock('./mapNotes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./mapNotes')>()),
+  fetchNotes: vi.fn(async () => []),
+  saveNote: vi.fn(),
+  deleteNote: vi.fn(),
+}))
 vi.mock('./departments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./departments')>()),
   fetchDepartments: vi.fn(async () => [{ id: 'd1', name: UNIT, categoryCodes: [] }, { id: 'd9', name: 'Park ve Bahçeler Müdürlüğü', categoryCodes: [] }]),
@@ -18,8 +25,6 @@ describe('özet', () => {
   beforeEach(() => {
     vi.mocked(fetchPool).mockResolvedValue(POOL_SAMPLE)
   })
-
-  afterEach(() => localStorage.clear())
 
   it('kutudaki sayı havuzdaki ihbarlardan gelir, kutu havuzu o süzgeçle açar', async () => {
     render(<SummaryPage token="t" />)
@@ -109,24 +114,32 @@ describe('özet', () => {
     expect(document.querySelector('.summary-map-full')).toBeNull()
   })
 
-  it('haritaya not eklenir, sayfa yeniden açılınca durur, başka kurum görmez, silinir', async () => {
-    const open = (orgName: string) => render(<SummaryPage token="t" orgName={orgName} />)
-    let page = open('Çankaya Belediyesi')
-    fireEvent.click(await screen.findByRole('button', { name: 'Not ekle' }))
-    fireEvent.change(screen.getByLabelText('Not'), { target: { value: 'Kazı var' } })
+  it('haritaya not eklenir, sunucuya kaydedilir ve silinir', async () => {
+    vi.mocked(saveNote).mockImplementation(async (_token, note) => ({ ...note, id: 'n1' }))
+    render(<SummaryPage token="t" />)
+    const add = await screen.findByRole('button', { name: 'Not ekle' })
+    await waitFor(() => expect(add).toHaveProperty('disabled', false))
+    fireEvent.click(add)
+    fireEvent.change(screen.getByLabelText('Not'), { target: { value: ' Kazı var ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Notu kaydet' }))
-    expect(screen.getByRole('button', { name: 'Not: Kazı var' })).toBeTruthy()
-    page.unmount()
-
-    page = open('ASKİ')
-    await screen.findByRole('button', { name: 'Not ekle' })
-    expect(screen.queryByRole('button', { name: 'Not: Kazı var' })).toBeNull()
-    page.unmount()
-
-    open('Çankaya Belediyesi')
     fireEvent.click(await screen.findByRole('button', { name: 'Not: Kazı var' }))
+    expect(vi.mocked(saveNote).mock.calls[0][1]).toMatchObject({ id: '', text: 'Kazı var' })
+
     fireEvent.click(screen.getByRole('button', { name: 'Notu sil' }))
+    await screen.findByRole('button', { name: 'Not ekle' })
+    expect(deleteNote).toHaveBeenCalledWith('t', 'n1')
     expect(screen.queryByRole('button', { name: 'Not: Kazı var' })).toBeNull()
+  })
+
+  it('not kaydedilemezse nedeni yazar, yazılan metin kaybolmaz', async () => {
+    vi.mocked(fetchNotes).mockResolvedValueOnce([{ id: 'n1', latitude: 39.9, longitude: 32.8, text: 'Eski not' }])
+    vi.mocked(saveNote).mockRejectedValue(new Error('Not bulunamadı.'))
+    render(<SummaryPage token="t" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Not: Eski not' }))
+    fireEvent.change(screen.getByLabelText('Not'), { target: { value: 'Yeni metin' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Notu kaydet' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Not bulunamadı.')
+    expect(screen.getByLabelText('Not')).toHaveProperty('value', 'Yeni metin')
   })
 
   it('ihbar yoksa bunu söyler', async () => {

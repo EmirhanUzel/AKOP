@@ -14,6 +14,7 @@ const ICONS: Record<string, string> = {
   summary: 'M3 20h18M6 16v-5M12 16V5M18 16v-8',
   pool: 'M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6Z',
   review: 'M9 6h11M9 12h11M9 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17',
+  orders: 'M9 4h6v3H9ZM9 5H5v16h14V5h-4M9 14l2 2 4-4',
   org: 'M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2',
   organizations: 'M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2',
   types: 'M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z',

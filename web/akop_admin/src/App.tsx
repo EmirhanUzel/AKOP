@@ -8,6 +8,7 @@ import { LOGIN_COPY, type LoginKind } from './features/auth/loginKinds'
 import { loadSession, saveSession, type Session } from './features/auth/session'
 import OrganizationsPage from './features/organizations/OrganizationsPage'
 import OrganizationTypesPage from './features/organizations/OrganizationTypesPage'
+import WorkOrdersPage from './features/work_orders/WorkOrdersPage'
 import AdminLayout, { type AdminPage } from './shared/components/AdminLayout'
 
 function App() {
@@ -16,7 +17,7 @@ function App() {
   // Başka arayüzün oturumu bu adreste geçerli sayılmaz
   const [session, setSession] = useState<Session | null>(() => {
     const saved = loadSession()
-    return saved?.role === LOGIN_COPY[kind].role ? saved : null
+    return saved && LOGIN_COPY[kind].roles.includes(saved.role) ? saved : null
   })
   const page: AdminPage = useUrlParam('sekme') === 'types' ? 'types' : 'organizations'
 
@@ -38,6 +39,14 @@ function App() {
   }
 
   if (!session) return <LoginPage kind={kind} onLoggedIn={update} />
+  if (session.role === 'DepartmentManager') {
+    // shortcut: birim hesabı şimdilik yalnızca iş emirlerini görür; ihbar yetkileri backend'de açılınca birim sayfası eklenmeli
+    return (
+      <AdminLayout pages={[{ id: 'orders', label: 'İş emirleri' }]} page="orders" onNavigate={openTab} onSignOut={signOut} wide title="İş emirleri" org="Birim hesabı">
+        <WorkOrdersPage token={session.token} canEdit onSignOut={signOut} />
+      </AdminLayout>
+    )
+  }
   if (kind === 'kurum') return <KurumPage token={session.token} onSignOut={signOut} />
 
   return (
