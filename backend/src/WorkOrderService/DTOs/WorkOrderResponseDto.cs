@@ -11,6 +11,9 @@ public class WorkOrderResponseDto
     public string Status { get; set; } = "";
     public string? AssignedToUserId { get; set; }
     public string? AssignedToName { get; set; }
+
+    // Atanan kişinin ekibi (GET /api/Teams/{id}); ekipte değilse null
+    public Guid? AssignedTeamId { get; set; }
     public DateTime? DueAt { get; set; }
 
     // Planlanan bitiş geçti ve iş hâlâ açık

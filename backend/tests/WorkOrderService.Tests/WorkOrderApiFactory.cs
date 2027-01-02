@@ -30,6 +30,7 @@ public class WorkOrderApiFactory : WebApplicationFactory<Program>
     public FakeRoutingClient Routing { get; } = new();
     public FakeReportClient Report { get; } = new();
     public FakeIdentityClient Identity { get; } = new();
+    public FakeInstitutionClient Institution { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -47,6 +48,8 @@ public class WorkOrderApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IRoutingClient>();
             services.RemoveAll<IReportClient>();
             services.RemoveAll<IIdentityClient>();
+            services.RemoveAll<IInstitutionClient>();
+            services.AddSingleton<IInstitutionClient>(Institution);
             services.AddSingleton<IRoutingClient>(Routing);
             services.AddSingleton<IReportClient>(Report);
             services.AddSingleton<IIdentityClient>(Identity);
@@ -134,4 +137,11 @@ public class FakeIdentityClient : IIdentityClient
     };
 
     public Task<List<FieldStaff>> GetFieldStaffAsync(string authorizationHeader) => Task.FromResult(Staff);
+}
+
+public class FakeInstitutionClient : IInstitutionClient
+{
+    public List<DepartmentInfo> Departments { get; } = new();
+
+    public Task<List<DepartmentInfo>> GetOwnDepartmentsAsync(string authorizationHeader) => Task.FromResult(Departments);
 }

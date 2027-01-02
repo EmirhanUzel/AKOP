@@ -114,6 +114,22 @@ public class WorkOrderDbContext : DbContext
             entity.Property(team => team.LeaderUserId)
                 .HasMaxLength(450);
 
+            // Mevcut ekipler migration'da hafta içi 08:00–17:00 olur
+            entity.Property(team => team.WorkDays)
+                .HasDefaultValue(FieldTeam.WeekdaysMask);
+
+            entity.Property(team => team.WorkStartsAt)
+                .HasDefaultValue(new TimeOnly(8, 0));
+
+            entity.Property(team => team.WorkEndsAt)
+                .HasDefaultValue(new TimeOnly(17, 0));
+
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_FieldTeams_WorkDays", "\"WorkDays\" BETWEEN 1 AND 127");
+                table.HasCheckConstraint("CK_FieldTeams_WorkHours", "\"WorkStartsAt\" <> \"WorkEndsAt\"");
+            });
+
             // Birimde aynı adla iki ekip olmasın
             entity.HasIndex(team => new { team.DepartmentId, team.Name })
                 .IsUnique();

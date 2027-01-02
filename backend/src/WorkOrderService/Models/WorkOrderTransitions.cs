@@ -28,7 +28,10 @@ public static class WorkOrderTransitions
     // Bekletme ve iptalde neden zorunlu: geçmişe bakan neden durduğunu görebilmeli
     public static bool RequiresNote(WorkOrderStatus to) => to is WorkOrderStatus.OnHold or WorkOrderStatus.Cancelled;
 
-    // Ekibe verilmeden sahaya çıkılmaz; atanmış kişi yoksa Assigned ve sonrası olmaz
-    public static bool RequiresAssignee(WorkOrderStatus to) =>
-        to is WorkOrderStatus.Assigned or WorkOrderStatus.InProgress or WorkOrderStatus.OnHold or WorkOrderStatus.Completed;
+    // "Atandı" için ekip ya da kişi yeter (ekibe atanan işi ekip sorumlusu bir üyeye verir)
+    public static bool RequiresTeamOrPerson(WorkOrderStatus to) => to is WorkOrderStatus.Assigned;
+
+    // Sahaya kişi çıkar: başlamak, bekletmek ve tamamlamak için işin bir kişide olması gerekir
+    public static bool RequiresPerson(WorkOrderStatus to) =>
+        to is WorkOrderStatus.InProgress or WorkOrderStatus.OnHold or WorkOrderStatus.Completed;
 }

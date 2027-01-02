@@ -52,6 +52,21 @@ namespace WorkOrderService.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("WorkDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(31);
+
+                    b.Property<TimeOnly>("WorkEndsAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(17, 0, 0));
+
+                    b.Property<TimeOnly>("WorkStartsAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(8, 0, 0));
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrganizationId");
@@ -59,7 +74,12 @@ namespace WorkOrderService.Migrations
                     b.HasIndex("DepartmentId", "Name")
                         .IsUnique();
 
-                    b.ToTable("FieldTeams");
+                    b.ToTable("FieldTeams", t =>
+                        {
+                            t.HasCheckConstraint("CK_FieldTeams_WorkDays", "\"WorkDays\" BETWEEN 1 AND 127");
+
+                            t.HasCheckConstraint("CK_FieldTeams_WorkHours", "\"WorkStartsAt\" <> \"WorkEndsAt\"");
+                        });
                 });
 
             modelBuilder.Entity("WorkOrderService.Models.StaffLeave", b =>

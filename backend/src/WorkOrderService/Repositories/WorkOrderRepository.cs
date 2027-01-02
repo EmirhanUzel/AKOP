@@ -22,9 +22,9 @@ public class WorkOrderRepository : IWorkOrderRepository
             workOrder.Status != WorkOrderStatus.Cancelled);
     }
 
-    // Kurum her zaman süzülür; birim ve atanan kişi verilirse onlar da
+    // Kurum her zaman süzülür; birim ve saha personeli verilirse onlar da
     public async Task<List<WorkOrder>> ListAsync(
-        Guid organizationId, Guid? departmentId, string? assignedToUserId, WorkOrderStatus? status, Guid? reportId)
+        Guid organizationId, Guid? departmentId, FieldStaffScope? fieldStaff, WorkOrderStatus? status, Guid? reportId)
     {
         var query = _dbContext.WorkOrders
             .AsNoTracking()
@@ -35,9 +35,15 @@ public class WorkOrderRepository : IWorkOrderRepository
             query = query.Where(workOrder => workOrder.DepartmentId == departmentId);
         }
 
-        if (assignedToUserId != null)
+        // FieldStaffScope.CanSee ile aynı kural, veritabanında
+        if (fieldStaff != null)
         {
-            query = query.Where(workOrder => workOrder.AssignedToUserId == assignedToUserId);
+            var userId = fieldStaff.UserId;
+            var teamId = fieldStaff.TeamId;
+            var isLeader = fieldStaff.IsLeader;
+
+            query = query.Where(workOrder => workOrder.AssignedToUserId == userId
+                || (teamId != null && workOrder.AssignedTeamId == teamId && (isLeader || workOrder.AssignedToUserId == null)));
         }
 
         if (status != null)

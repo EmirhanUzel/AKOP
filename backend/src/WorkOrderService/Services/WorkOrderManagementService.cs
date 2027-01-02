@@ -26,14 +26,17 @@ public class WorkOrderManagementService : IWorkOrderService
     private readonly IRoutingClient _routingClient;
     private readonly IReportClient _reportClient;
     private readonly IIdentityClient _identityClient;
+    private readonly IFieldTeamRepository _teamRepository;
 
     public WorkOrderManagementService(
         IWorkOrderRepository repository,
         IRoutingClient routingClient,
         IReportClient reportClient,
-        IIdentityClient identityClient)
+        IIdentityClient identityClient,
+        IFieldTeamRepository teamRepository)
     {
         _repository = repository;
+        _teamRepository = teamRepository;
         _routingClient = routingClient;
         _reportClient = reportClient;
         _identityClient = identityClient;
@@ -111,7 +114,7 @@ public class WorkOrderManagementService : IWorkOrderService
         var workOrders = await _repository.ListAsync(
             actor.OrganizationId,
             actor.IsDepartment ? actor.DepartmentId : null,
-            actor.IsFieldStaff ? actor.UserId : null,
+            await ScopeAsync(actor),
             statusFilter,
             reportId);
 
@@ -122,7 +125,7 @@ public class WorkOrderManagementService : IWorkOrderService
     {
         var workOrder = await _repository.GetWithEventsAsync(workOrderId, actor.OrganizationId);
 
-        if (workOrder == null || !CanSee(workOrder, actor))
+        if (workOrder == null || !CanSee(workOrder, actor, await ScopeAsync(actor)))
         {
             throw new KeyNotFoundException("İş emri bulunamadı.");
         }
@@ -134,7 +137,8 @@ public class WorkOrderManagementService : IWorkOrderService
     {
         var target = ParseStatus(dto.Status);
         var note = Optional(dto.Note, "Not", MaxNoteLength);
-        var workOrder = await GetEditableAsync(workOrderId, actor);
+        var scope = await ScopeAsync(actor);
+        var workOrder = await GetEditableAsync(workOrderId, actor, scope);
 
         if (actor.IsFieldStaff && !FieldStaffMoves.Contains(target))
         {
@@ -151,9 +155,35 @@ public class WorkOrderManagementService : IWorkOrderService
             throw new ArgumentException($"{Label(target)} için neden yazılmalıdır.");
         }
 
-        if (WorkOrderTransitions.RequiresAssignee(target) && workOrder.AssignedToUserId == null)
+        if (WorkOrderTransitions.RequiresTeamOrPerson(target) && workOrder.AssignedTeamId == null && workOrder.AssignedToUserId == null)
         {
-            throw new InvalidOperationException("Önce iş emrine personel atayın.");
+            throw new InvalidOperationException("Önce iş emrini bir ekibe ya da personele atayın.");
+        }
+
+        var now = DateTime.UtcNow;
+
+        // Ekibe gelen işi ekipten biri başlatırsa iş onun olur ("üstlendi"); başkası başlatamaz
+        if (WorkOrderTransitions.RequiresPerson(target) && workOrder.AssignedToUserId == null)
+        {
+            if (scope?.TeamId == null || scope.TeamId != workOrder.AssignedTeamId)
+            {
+                throw new InvalidOperationException("Önce işi ekipten bir personele verin.");
+            }
+
+            var member = (await _teamRepository.FindMemberAsync(actor.OrganizationId, actor.UserId))!;
+            await EnsureCanTakeWorkAsync(member, actor.OrganizationId, actor.UserId, member.Name, now);
+
+            _repository.AddEvent(new WorkOrderEvent
+            {
+                WorkOrderId = workOrder.Id,
+                Type = WorkOrderEventType.Assigned,
+                Note = $"{member.Name} üstlendi",
+                ByUserId = actor.UserId,
+                CreatedAt = now.AddTicks(-10)
+            });
+
+            workOrder.AssignedToUserId = member.UserId;
+            workOrder.AssignedToName = member.Name;
         }
 
         // İş bitti: ihbar (grubuyla) "Çözüldü" olur. ReportService kapalıysa ya da ihbar artık bu birimde değilse
@@ -162,8 +192,6 @@ public class WorkOrderManagementService : IWorkOrderService
         {
             await _reportClient.ResolveAsync(workOrder.ReportId, workOrder.OrganizationId, workOrder.DepartmentId);
         }
-
-        var now = DateTime.UtcNow;
 
         _repository.AddEvent(new WorkOrderEvent
         {
@@ -181,6 +209,7 @@ public class WorkOrderManagementService : IWorkOrderService
         {
             workOrder.AssignedToUserId = null;
             workOrder.AssignedToName = null;
+            workOrder.AssignedTeamId = null;
         }
 
         workOrder.Status = target;
@@ -192,40 +221,121 @@ public class WorkOrderManagementService : IWorkOrderService
         return ToDto(workOrder, includeEvents: false);
     }
 
-    // İlk atamada iş emri "Atandı" olur; sonrakilerde yalnızca personel değişir.
-    // Personel kurumun saha personeli olmalı (IdentityService); adı da oradan alınır
+    // Birim işi bir ekibe, bir kişiye ya da ekipten bir kişiye verir; başka ekibe de aktarabilir.
+    // Ekip sorumlusu yalnızca ekibine gelen işi ekibinden birine verir. İlk atamada iş emri "Atandı" olur.
+    // Ekibin kapasitesi (üyelerin toplam kapasitesi) ve kişinin müsaitliği/kapasitesi kontrol edilir (409, nedeniyle)
     public async Task<WorkOrderResponseDto> AssignAsync(
         Guid workOrderId, AssignWorkOrderDto dto, Actor actor, string authorizationHeader)
     {
-        if (!actor.IsDepartment)
+        var scope = await ScopeAsync(actor);
+
+        if (!actor.IsDepartment && scope?.IsLeader != true)
         {
-            throw new UnauthorizedAccessException("Personeli yalnızca birim hesabı atayabilir.");
+            throw new UnauthorizedAccessException("İşi birim ya da ekip sorumlusu atar.");
         }
 
-        var userId = Required(dto.UserId, "Personel", 450);
-        var workOrder = await GetEditableAsync(workOrderId, actor);
-        var staff = (await _identityClient.GetFieldStaffAsync(authorizationHeader))
-            .FirstOrDefault(item => item.Id == userId)
-            ?? throw new ArgumentException("Personel bu kurumun saha personeli değil.");
-        var name = string.IsNullOrWhiteSpace(staff.FullName) ? userId : staff.FullName;
+        var userId = string.IsNullOrWhiteSpace(dto.UserId) ? null : dto.UserId.Trim();
+
+        if (userId == null && dto.TeamId == null)
+        {
+            throw new ArgumentException("Ekip ya da personel seçin.");
+        }
+
+        var workOrder = await GetEditableAsync(workOrderId, actor, scope);
 
         if (WorkOrderTransitions.IsClosed(workOrder.Status))
         {
-            throw new InvalidOperationException("Kapanmış iş emrine personel atanamaz.");
+            throw new InvalidOperationException("Kapanmış iş emri atanamaz.");
         }
 
-        if (workOrder.AssignedToUserId == userId)
+        var member = userId == null ? null : await _teamRepository.FindMemberAsync(actor.OrganizationId, userId);
+        FieldTeam? team;
+
+        if (!actor.IsDepartment)
         {
-            throw new ArgumentException("İş emri zaten bu personelde.");
+            // Ekip sorumlusu: iş ekibinde, kişi ekibinden
+            if (workOrder.AssignedTeamId != scope!.TeamId)
+            {
+                throw new UnauthorizedAccessException("Yalnızca ekibinize gelen işi dağıtabilirsiniz.");
+            }
+
+            if (dto.TeamId != null && dto.TeamId != scope.TeamId)
+            {
+                throw new UnauthorizedAccessException("İşi başka ekibe yalnızca birim aktarabilir.");
+            }
+
+            if (userId == null || member == null || member.TeamId != scope.TeamId)
+            {
+                throw new ArgumentException("Personel ekibinizde değil.");
+            }
+
+            team = await _teamRepository.GetForUpdateAsync(member.TeamId, actor.OrganizationId);
+        }
+        else if (dto.TeamId != null)
+        {
+            team = await _teamRepository.GetForUpdateAsync(dto.TeamId.Value, actor.OrganizationId);
+
+            if (team == null || team.DepartmentId != workOrder.DepartmentId)
+            {
+                throw new KeyNotFoundException("Ekip bulunamadı.");
+            }
+
+            if (userId != null && member?.TeamId != team.Id)
+            {
+                throw new ArgumentException($"Personel {team.Name} ekibinde değil.");
+            }
+        }
+        else
+        {
+            if (member != null && member.Team.DepartmentId != workOrder.DepartmentId)
+            {
+                throw new ArgumentException($"Personel başka birimin ekibinde ({member.Team.Name}).");
+            }
+
+            team = member == null ? null : await _teamRepository.GetForUpdateAsync(member.TeamId, actor.OrganizationId);
+        }
+
+        // Ekipte olmayan kişi kurumun saha personeli olmalı (IdentityService); ekiptekinin adı üyelik kaydında
+        var name = member?.Name;
+
+        if (userId != null && member == null)
+        {
+            var staff = (await _identityClient.GetFieldStaffAsync(authorizationHeader))
+                .FirstOrDefault(item => item.Id == userId)
+                ?? throw new ArgumentException("Personel bu kurumun saha personeli değil.");
+            name = string.IsNullOrWhiteSpace(staff.FullName) ? userId : staff.FullName;
+        }
+
+        if (workOrder.AssignedTeamId == team?.Id && workOrder.AssignedToUserId == userId)
+        {
+            throw new ArgumentException(userId == null ? "İş emri zaten bu ekipte." : "İş emri zaten bu personelde.");
+        }
+
+        if (userId == null && workOrder.Status is WorkOrderStatus.InProgress or WorkOrderStatus.OnHold)
+        {
+            throw new InvalidOperationException("Sahadaki iş kişisiz bırakılamaz; önce geri alın.");
         }
 
         var now = DateTime.UtcNow;
+
+        if (team != null && team.Id != workOrder.AssignedTeamId)
+        {
+            await EnsureTeamHasRoomAsync(team, actor.OrganizationId);
+        }
+
+        if (userId != null && userId != workOrder.AssignedToUserId)
+        {
+            await EnsureCanTakeWorkAsync(member, actor.OrganizationId, userId, name!, now);
+        }
+
+        var previous = await LabelAsync(workOrder.AssignedTeamId, workOrder.AssignedToName, actor.OrganizationId);
+        var next = Label(team?.Name, name);
 
         _repository.AddEvent(new WorkOrderEvent
         {
             WorkOrderId = workOrder.Id,
             Type = WorkOrderEventType.Assigned,
-            Note = workOrder.AssignedToName == null ? name : $"{workOrder.AssignedToName} → {name}",
+            Note = previous == null ? next : $"{previous} → {next}",
             ByUserId = actor.UserId,
             CreatedAt = now
         });
@@ -246,6 +356,7 @@ public class WorkOrderManagementService : IWorkOrderService
             workOrder.Status = WorkOrderStatus.Assigned;
         }
 
+        workOrder.AssignedTeamId = team?.Id;
         workOrder.AssignedToUserId = userId;
         workOrder.AssignedToName = name;
         workOrder.UpdatedAt = now;
@@ -255,10 +366,62 @@ public class WorkOrderManagementService : IWorkOrderService
         return ToDto(workOrder, includeEvents: false);
     }
 
+    // Ekibin açık işi üyelerinin toplam kapasitesine ulaştıysa, ekip pasifse ya da üyesi yoksa yeni iş alamaz
+    private async Task EnsureTeamHasRoomAsync(FieldTeam team, Guid organizationId)
+    {
+        if (!team.IsActive)
+        {
+            throw new InvalidOperationException($"{team.Name} ekibi pasif.");
+        }
+
+        if (team.Members.Count == 0)
+        {
+            throw new InvalidOperationException($"{team.Name} ekibinde üye yok.");
+        }
+
+        var capacity = team.Members.Sum(item => item.MaxOpenWorkOrders);
+        var open = (await _teamRepository.CountOpenByTeamAsync(organizationId, new[] { team.Id }))
+            .GetValueOrDefault(team.Id).Open;
+
+        if (open >= capacity)
+        {
+            throw new InvalidOperationException($"{team.Name} ekibinin kapasitesi dolu ({open}/{capacity} açık iş).");
+        }
+    }
+
+    // Kişi yeni iş alabilir mi (ekip pasif, müsait değil, izinli, kapasitesi dolu); alamıyorsa 409 ve nedeni
+    private async Task EnsureCanTakeWorkAsync(TeamMember? member, Guid organizationId, string userId, string name, DateTime now)
+    {
+        var open = (await _teamRepository.CountOpenWorkOrdersAsync(organizationId, new[] { userId })).GetValueOrDefault(userId);
+        var leaves = await _teamRepository.GetLeavesAsync(organizationId, new[] { userId }, now);
+        var reason = StaffAvailability.WhyCannotTakeWork(member, userId, leaves, open, now);
+
+        if (reason != null)
+        {
+            throw new InvalidOperationException($"{name} bu işi alamaz: {reason}");
+        }
+    }
+
+    // Geçmişteki atama notu: "Asfalt Ekibi 1 · Ali Yılmaz"
+    private async Task<string?> LabelAsync(Guid? teamId, string? personName, Guid organizationId)
+    {
+        if (teamId == null && personName == null)
+        {
+            return null;
+        }
+
+        var team = teamId == null ? null : await _teamRepository.GetForUpdateAsync(teamId.Value, organizationId);
+
+        return Label(team?.Name, personName);
+    }
+
+    private static string Label(string? teamName, string? personName) =>
+        string.Join(" · ", new[] { teamName, personName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+
     public async Task<WorkOrderResponseDto> AddCommentAsync(Guid workOrderId, AddWorkOrderCommentDto dto, Actor actor)
     {
         var note = Required(dto.Note, "Not", MaxNoteLength);
-        var workOrder = await GetEditableAsync(workOrderId, actor);
+        var workOrder = await GetEditableAsync(workOrderId, actor, await ScopeAsync(actor));
         var now = DateTime.UtcNow;
 
         _repository.AddEvent(new WorkOrderEvent
@@ -277,11 +440,11 @@ public class WorkOrderManagementService : IWorkOrderService
     }
 
     // Kurum yöneticisi izler, değiştiremez. Birim kendi birimindekini, saha personeli kendine atananı değiştirir
-    private async Task<WorkOrder> GetEditableAsync(Guid workOrderId, Actor actor)
+    private async Task<WorkOrder> GetEditableAsync(Guid workOrderId, Actor actor, FieldStaffScope? scope)
     {
         var workOrder = await _repository.GetForUpdateAsync(workOrderId, actor.OrganizationId);
 
-        if (workOrder == null || !CanSee(workOrder, actor))
+        if (workOrder == null || !CanSee(workOrder, actor, scope))
         {
             throw new KeyNotFoundException("İş emri bulunamadı.");
         }
@@ -294,7 +457,7 @@ public class WorkOrderManagementService : IWorkOrderService
         return workOrder;
     }
 
-    private static bool CanSee(WorkOrder workOrder, Actor actor)
+    private static bool CanSee(WorkOrder workOrder, Actor actor, FieldStaffScope? scope)
     {
         if (actor.IsDepartment)
         {
@@ -303,10 +466,23 @@ public class WorkOrderManagementService : IWorkOrderService
 
         if (actor.IsFieldStaff)
         {
-            return workOrder.AssignedToUserId == actor.UserId;
+            return scope != null && scope.CanSee(workOrder);
         }
 
         return actor.IsOrganizationManager;
+    }
+
+    // Saha personelinin ekibi ve ekip sorumlusu olup olmadığı (token'da birim yok; ekip üyeliğinden okunur)
+    private async Task<FieldStaffScope?> ScopeAsync(Actor actor)
+    {
+        if (!actor.IsFieldStaff)
+        {
+            return null;
+        }
+
+        var member = await _teamRepository.FindMemberAsync(actor.OrganizationId, actor.UserId);
+
+        return new FieldStaffScope(actor.UserId, member?.TeamId, member != null && member.Team.LeaderUserId == actor.UserId);
     }
 
     private static WorkOrderStatus ParseStatus(string value)
@@ -366,6 +542,7 @@ public class WorkOrderManagementService : IWorkOrderService
             Status = workOrder.Status.ToString(),
             AssignedToUserId = workOrder.AssignedToUserId,
             AssignedToName = workOrder.AssignedToName,
+            AssignedTeamId = workOrder.AssignedTeamId,
             DueAt = workOrder.DueAt,
             IsOverdue = workOrder.DueAt < DateTime.UtcNow && !WorkOrderTransitions.IsClosed(workOrder.Status),
             CreatedAt = workOrder.CreatedAt,

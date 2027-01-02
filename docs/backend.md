@@ -197,26 +197,50 @@ Bir ihbarın aynı anda tek açık iş emri olur.
 
 | Uç | Rol | Açıklama |
 |---|---|---|
-| `GET /api/WorkOrders?status=&reportId=` | üçü | Birim: kendi birimi; saha personeli: kendine atananlar; kurum yöneticisi: kurumun tamamı |
+| `GET /api/WorkOrders?status=&reportId=` | üçü | Birim: kendi birimi; saha personeli: kendine atananlar ve ekibine gelip henüz kimseye verilmemiş olanlar (ekip sorumlusu ekibin bütün işlerini görür); kurum yöneticisi: kurumun tamamı |
 | `GET /api/WorkOrders/{id}` | üçü | Detay ve işlem geçmişi (`events`), geçilebilecek durumlar (`nextStatuses`), `isOverdue` |
 | `POST /api/WorkOrders` | DepartmentManager | Aç `{ reportId, title, description?, dueAt? }`. Yalnızca birimin üstlendiği ihbar için (değilse 409). Açık iş emri varsa 409 |
-| `POST /api/WorkOrders/{id}/assign` | DepartmentManager | Personel ata `{ userId }`; kurumun saha personeli olmalı (değilse 400), ad IdentityService'ten alınır. İlk atamada durum `Assigned` olur |
-| `POST /api/WorkOrders/{id}/status` | DepartmentManager, FieldStaff | `{ status, note? }`. Geçersiz geçiş 409. Saha personeli yalnızca `InProgress`, `OnHold`, `Completed`. `Completed` ihbarı (grubuyla) "Çözüldü" yapar; ihbar artık bu birimde değilse 409, ReportService kapalıysa 503 ve iş emri açık kalır |
+| `POST /api/WorkOrders/{id}/assign` | DepartmentManager, ekip sorumlusu | `{ teamId?, userId? }`, en az biri. Birim: ekibe, kişiye ya da ekipten kişiye; başka ekibe aktarabilir. Yalnızca `userId` verilirse kişinin ekibi kullanılır. Ekip sorumlusu yalnızca ekibine gelen işi ekibinden birine verir (başka ekip 403, ekip dışı kişi 400). Ekipte olmayan kişi kurumun saha personeli olmalı (400). İlk atamada durum `Assigned` olur. Sahadaki (`InProgress`/`OnHold`) iş kişisiz bırakılamaz (409) |
+| `POST /api/WorkOrders/{id}/status` | DepartmentManager, FieldStaff | `{ status, note? }`. Geçersiz geçiş 409. Saha personeli yalnızca `InProgress`, `OnHold`, `Completed`. Ekibe gelmiş kişisiz işi ekipten biri başlatırsa iş onun olur ("üstlendi", müsaitlik ve kapasite kontrol edilir); birim kişisiz işi başlatamaz (409). `Completed` ihbarı (grubuyla) "Çözüldü" yapar; ihbar artık bu birimde değilse 409, ReportService kapalıysa 503 ve iş emri açık kalır |
 | `POST /api/WorkOrders/{id}/comments` | DepartmentManager, FieldStaff | Geçmişe not `{ note }` |
 
 Kurum yöneticisi iş emirlerini yalnızca izler. Başka kurumun ya da birimin iş emri 404.
 
-### Saha ekipleri (WorkOrderService, model; uçlar sonraki PR'da)
+### Saha ekipleri (WorkOrderService, 5105)
 
 | Tablo | Ne tutar |
 |---|---|
-| `FieldTeams` | Birimin ekibi: ad (birimde tekil), lider, aktif/pasif. Ekip silinmez, pasif yapılır |
+| `FieldTeams` | Birimin ekibi: ad (birimde tekil), ekip sorumlusu (`LeaderUserId`), aktif/pasif, çalışma saati (`WorkDays` gün bitleri, `WorkStartsAt`–`WorkEndsAt`, Türkiye saati, varsayılan hafta içi 08:00–17:00; bitiş başlangıçtan önceyse gece vardiyası). Ekip silinmez, pasif yapılır |
 | `TeamMembers` | Ekipteki saha personeli: kapasite (`MaxOpenWorkOrders`, varsayılan 5, 1–50), elle durum (`Available`/`Unavailable` + not). Bir kişi kurumda tek ekipte |
 | `TeamSkills` | Ekibin uzmanlığı: ihbar kategori kodları |
 | `StaffLeaves` | Kişinin izinleri `[StartsAt, EndsAt)`; ekip değiştirse de geçerli |
 
-`WorkOrders.AssignedTeamId`: atanan kişinin ekibi. Kurallar `Models/StaffAvailability.cs`'de: kişi ekip pasifse,
+`WorkOrders.AssignedTeamId`: işin verildiği ekip (kişi atanmadan da olabilir). Kurallar `Models/StaffAvailability.cs`'de: kişi ekip pasifse,
 elle "müsait değil" yapıldıysa ya da izinliyse iş alamaz; açık iş emri sayısı kapasitesine ulaştıysa da alamaz.
+
+Birim kendi ekiplerini yönetir; kurum yöneticisi kurumun tamamını izler (değişiklik 403). Başka birimin ekibi 404.
+Saha personeli yalnızca `GET /api/Teams/me` kullanır. Ekip sorumlusu ayrı bir rol değil: ekipte lider işaretli saha personeli.
+Ekip kapasitesi üyelerin kapasitelerinin toplamıdır; ekibin açık işi buna ulaştıysa ekibe yeni iş verilmez.
+Mesai dışı ekibe iş yine verilebilir, yalnızca `isWorkingNow: false` görünür.
+
+| Uç | Rol | Açıklama |
+|---|---|---|
+| `GET /api/Teams?categoryCode=` | OrgManager, DepartmentManager | Ekipler; üyeler `openWorkOrders`, `canTakeWork`, `unavailableReason`, `currentLeave` ile, ekip `workingHours { days[1–7], startsAt, endsAt }`, `isWorkingNow`, `openWorkOrders`, `unassignedWorkOrders`, `capacity`, `availableMembers`, `canTakeWork`, `unavailableReason` ile. `categoryCode` verilirse "kime atayayım" sırası: o işe bakan ekip önce (`matchesCategory`), sonra iş alabilen, sonra müsait üyesi olan, sonra en boş |
+| `GET /api/Teams/me` | FieldStaff | Mobil: kendi ekibi, `isLeader`, `leaderName`, uzmanlık, çalışma saati, `me` (kendi doluluğu ve müsaitliği), `myLeaves`, `teamMates` (adlar), `unassignedWorkOrders`. Ekip sorumlusuna `members` (üyelerin doluluğu) da döner. Ekipte değilse 404 |
+| `GET /api/Teams/{id}` | ikisi | Tek ekip (aynı biçim) |
+| `POST /api/Teams` | DepartmentManager | Ekip aç `{ name, categoryCodes[], workingHours? }`. Günler 1–7, saat `HH:mm`, başlangıç ve bitiş aynı olamaz (400). Uzmanlık birimin kategorilerinden olmalı (değilse 400); birimde aynı ad 409 |
+| `PUT /api/Teams/{id}` | DepartmentManager | Tam güncelleme `{ name, isActive, leaderUserId?, categoryCodes[], workingHours? }` (`workingHours` verilmezse değişmez). Lider ekip üyesi olmalı |
+| `POST /api/Teams/{id}/members` | DepartmentManager | Üye ekle `{ userId, maxOpenWorkOrders? }` (varsayılan 5, 1–50). Kurumun saha personeli olmalı (400); başka ekipteyse 409 |
+| `PUT /api/Teams/{id}/members/{userId}` | DepartmentManager | `{ maxOpenWorkOrders, status: Available|Unavailable, statusNote? }` |
+| `DELETE /api/Teams/{id}/members/{userId}` | DepartmentManager | Ekipten çıkar; üzerindeki açık işler ona kalır. Lider idiyse lider boşalır |
+| `GET /api/Teams/leaves` | ikisi | Süren ve gelecek izinler |
+| `POST /api/Teams/leaves` | DepartmentManager | İzin gir `{ userId, startsAt, endsAt, reason? }`. Kişi birimin ekibinde olmalı (404); en fazla 1 yıl, geçmişte kalmış olamaz, çakışan izin 409 |
+| `DELETE /api/Teams/leaves/{id}` | DepartmentManager | İzni sil, 204 |
+
+İş emri atamasında (`POST /api/WorkOrders/{id}/assign`) kapasite ve müsaitlik kontrol edilir: kişi iş alamıyorsa
+409 ve neden ("Kapasitesi dolu (5/5 açık iş).", "İzinli (...)", not, "Ekip pasif."); ekibe verilirken ekip pasifse,
+üyesi yoksa ya da ekip kapasitesi doluysa da 409. Başka birimin ekibindeki kişi 400.
+Ekipte olmayan personele yalnızca izin ve varsayılan kapasite (5) uygulanır. İş emrinde `assignedTeamId` döner.
 
 ### Kurum (OrgManager, DepartmentManager, FieldStaff)
 
